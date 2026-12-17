@@ -7,7 +7,7 @@ const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const order=['cpu','cooler','ssd','psu','ram','gpu'];
 const slotNames=['Процессор','Кулер','SSD','Блок питания','Память','Видеокарта'];
 const cableNames=['Питание ПК','Розетка','Сеть ПК','Роутер','Подача','Отвод'];
-const stops=[-3.46,0,3.52,6.34];
+const shelfSize=6;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 function createView(canvas){
  const engine=new B.Engine(canvas,true,{stencil:false,preserveDrawingBuffer:false,antialias:true});
@@ -19,8 +19,8 @@ function createView(canvas){
  const options={scene,cam,material,model:Model};
  const hall=window.createHall(options),dock=window.createDelivery(options),city=window.createCity(options);
  const utilities=window.createUtilities(options);
- let area='desk',width,height,back,deskKey='',fans=[],props=[],targets=[],hand,cord,partMeshes=[];
- let inspect=false,focus=0,aim=0,zoom=0,dirty=true,distance,handSize;
+ let area='desk',width,height,back,deskRoom=-1,fans=[],props=[],targets=[],hand,cord,partMeshes=[];
+ let dirty=true,distance,handSize;
  function mesh(name,draw,mat=material){
    const m=new Model();draw(m);
    if(!m.pos.length)return null;
@@ -79,11 +79,12 @@ function createView(canvas){
    m.box(0,0,-.132,.252,.22,.041,j===0?gold:0xa1ecff);
    for(const u of [-.064,.064])m.box(u,0,.238,.032,.047,.139,0xdce1cf);
  }
- function cables(m,r,held,shown,spares){
+ function cables(m,s,r,held,shown,z){
    const ends=[pc([-1.33,.546,-.85]),[2.219,1.349,1.004],pc([-1.33,1.858,-.85]),[2.798,.226,-.114],pc([1,.85,-.83]),pc([1,1.9,-.83])];
    const colors=[0x263040,blue,0x10bbaf];
    for(let j=0;j<r.wires.length/2;j++){
-     const c=colors[j],x=(j-1)*1.31+(r.wires.length===4?.62:0),z=inspect||spares==='tray'?-1.01:spares==='loose'?-2.21:-1.37;
+     if(!Rules.hasCable(s,r,j))continue;
+     const c=colors[j],x=(j-1)*1.31+(r.wires.length===4?.62:0);
      const pos=[];
      let moving=-1;
      for(let k=0;k<2;k++){
@@ -97,7 +98,7 @@ function createView(canvas){
        }else if(shown||b||r.wires[i^1]){
          m.group(...p,0,0,0,o=>plug(o,j,c));
          if(!b)hot('plug'+i,p,.478,.43,cableNames[i],'plug',i);
-         else if(inspect)hot('pull'+i,p,.35,.328,cableNames[i],'pull',i);
+         else hot('pull'+i,p,.35,.328,cableNames[i],'pull',i);
        }
        if(i>=4)W.shell(m,e[0],e[1],e[2]+.17,.251,.25,.24,.048,0x009d95);
      }
@@ -118,15 +119,15 @@ function createView(canvas){
    const r=s.rigs[s.selected],on=r.on&&!s.tripped[r.line],full=r.type!=='pc'||order.every(k=>r.parts[k]);
    const {held}=ui,server=['rack','liquid'].includes(r.type);
    const kit=Rules.parts[r.id],manual=!!kit.bladePrice;
-   const key=[s.room,s.orders.some(o=>o.left<=0),s.tripped.some(Boolean)].join();
-   if(deskKey!==key){
-     back?.dispose();back=mesh('workshop',m=>{W.workshop(m,s,false);W.stations(m,s)});props.pop();deskKey=key;
+   const list=r.type==='pc'?s.tray:[];
+   if(deskRoom!==s.room){
+     back?.dispose();back=mesh('workshop',m=>{W.workshop(m,s,false);W.surroundings(m)});props.pop();deskRoom=s.room;
    }
    back.setEnabled(true);
    const mon=[-2.946,.014,.375],net=[2.481,.046,.43],outlet=[2.219,1.349,1.154];
    const shade=new Model();
    W.shadow(shade,tx,.037,tz,2.72,1.29);W.shadow(shade,net[0],.038,net[2],1.18,.75);
-   W.shadow(shade,mon[0],.036,mon[2],1.42,.73);W.shadow(shade,4.48,.04,.63,1.65,1.1);
+   W.shadow(shade,mon[0],.036,mon[2],1.42,.73);
    mesh('tools',m=>{
      m.group(...mon,0,-.23,0,o=>W.monitor(o,on,s.training));
      m.group(...outlet,0,0,0,o=>W.socket(o));
@@ -145,7 +146,8 @@ function createView(canvas){
          if(r.type==='liquid')for(const j of [-1,1])o.box(j*1.086,1.56,-.687,.09,2.43,.112,j<0?blue:0x13b39a);
        }
      });
-     cables(m,r,held,full&&r.blades!==0&&r.wires.includes(false),manual?'tray':s.tray.length?(s.useTray?'tray':'loose'):null);
+     const cableZ=manual||list.length&&s.useTray?-.94:list.length?-2.04:-1.37;
+     cables(m,s,r,held,full&&r.blades!==0&&r.wires.includes(false),cableZ);
    });
    if(manual){
      for(let i=0;i<r.blades;i++){
@@ -157,7 +159,7 @@ function createView(canvas){
          hot('bay',pc([0,bayY(r.blades),-.693]),1.92,.598,'Установить модуль','installBlade');
          hand=mesh('blade-hand',o=>blade(o,kit,false));handSize=1;
        }else{
-         const pos=[0,.307,inspect?-1.742:-2.023];
+         const pos=[0,.307,-1.92];
          W.shadow(shade,0,.038,pos[2],1.97,.676);
          put(mesh('blade-tray',o=>blade(o,kit,false)),pos,0,.04);
          hot('blade',pos,1.975,.512,'Перетащи модуль в шасси','takeBlade');
@@ -168,7 +170,7 @@ function createView(canvas){
      const id=r.parts[k];
      if(!id||k==='cpu'&&r.parts.cooler||held==='remove-'+k)continue;
      const part=put(mesh(id,o=>W.component(o,Rules.parts[id],on)),pc(W.slots[k]),0,yaw);
-     if(inspect&&r.type==='pc'){
+     if(r.type==='pc'){
        const [w,h]=({psu:[1.02,.5],ssd:[.62,.495],ram:[.306,.83],gpu:[1.84,.414],cpu:[.65,.65],cooler:[.81,.83]})[k];
        const center=W.slots[k].slice();center[2]-=({psu:.32,cooler:.31,gpu:.19})[k]||.098;
        hot('remove-'+k,pc(center),w,h,Rules.parts[id].name,'remove',k);
@@ -180,40 +182,25 @@ function createView(canvas){
      for(const h of [.951,2.191])spinner(pc([1.57,h,0]),yaw-Math.PI/2,.515,mint);
      if(!server&&held!=='remove-cooler')spinner(pc([-.27,2.03,-.679]),yaw,.329,Rules.parts[r.parts.cooler]?.air>300?mint:0x6ac4e5);
    }
-   if(!inspect){
-     hot('terminal',[mon[0],1.29,mon[2]-.51],2.01,1.34,'Компьютер','computer');
-     hot('grid',[-5.329,1.37,.45],1.3,2.49,'Электрощит','grid');
-     hot('city',[4.48,.94,.58],1.71,1.611,'Город','movePanel');
-     hot('delivery',[6.64,1.91,.96],2.52,3.64,'Доставка','delivery');
-     hot('chassis',pc([0,1.545,-.263]),2.875,2.91,'Приблизить корпус','inspect');
-   }
+   hot('terminal',[mon[0],1.29,mon[2]-.51],2.01,1.34,'Компьютер','computer');
    hot('power',pc([.987,2.97,-.788]),.42,.428,on?'Выключить':'Включить','power');
    if(held&&Rules.parts[held]){
       const k=Rules.parts[held].slot;
       if(!r.parts.cooler||k!=='cpu')hot('slot',pc(W.slots[k]),k==='gpu'?1.76:.76,k==='gpu'?.52:.73,'Установить','fit',held);
    }
-   // PC parts stay in the inventory while a rack is on the bench.
-   const list=manual?[]:s.tray;
-   ui.shelfPages=Math.max(1,Math.ceil(list.length/4));
+   ui.shelfPages=Math.max(1,Math.ceil(list.length/shelfSize));
    ui.shelf=Math.min(ui.shelf,ui.shelfPages-1);
-   if(!manual&&(inspect||s.useTray)){
-     // Low pull-out tray. Its contents have the same geometry and hit testing as the board.
-     const ids=list.slice(ui.shelf*4,ui.shelf*4+4);
-     const z=inspect?-1.947:-1.98;
-     mesh('tray',m=>{
-       W.shell(m,0,.074,z,4.226,.091,.885,.038,ink);
-       for(let i=0;i<4;i++){
-         const x=(i-1.5)*1.034;
-         m.box(x,.129,z,.996,.034,.792,0x35828a);
-         m.box(x,.149,z-.357,.496,.022,.026,0x86d1bb);
-       }
-     });
-     ids.forEach((id,i)=>{
+   if(s.useTray){
+     // Lay out mixed stock directly on the mat, keeping each stack in place.
+     const start=ui.shelf*shelfSize;
+     list.slice(start,start+shelfSize).forEach((id,i)=>{
        if(!id||held===id)return;
-       const p=Rules.parts[id],size=p.slot==='gpu'?.478:p.slot==='psu'?.753:.8;
-       const pos=[(i-1.5)*1.034,.37,z];
+       const p=Rules.parts[id],size=p.slot==='gpu'?.42:p.slot==='psu'?.69:.82;
+       const x=(i%2?1:-1)*(.5+Math.floor(i/2))*.91;
+       const pos=[x,.317,-1.77];
+       W.shadow(shade,pos[0],.038,pos[2],.73,.439);
        put(mesh(id,o=>W.component(o,p)),pos,.56,.08,p.slot==='ram'?Math.PI/2:0,size);
-       hot(id,pos,.924,.56,p.name,'take',id);
+       hot(id,pos,.852,.56,p.name,'take',id);
      });
    }else{
      const loose={cpu:[-.366,.113,-1.256,1.14,-.25,.99],
@@ -255,12 +242,11 @@ function createView(canvas){
  }
  function camera(){
    const door=area==='delivery';
-   distance=door?Math.max(7.26,4.36*height/width):Math.max(7.26,5.14*height/width)-zoom*1.31;
-   const h=door?1.25:1.25-.158*zoom;
-   const x=door?0:focus;
-   cam.position.set(x*.62-.91*zoom,h+distance*(.43-.074*zoom),-distance);
+   distance=door?Math.max(7.26,4.36*height/width):Math.max(6.72,8.35*height/width);
+   const h=door?1.25:1.18;
+   cam.position.set(0,h+distance*.43,-distance);
    cam.fov=door?.82:.803;
-   cam.setTarget(new V(x,h,0));cam.getViewMatrix(true);cam.getProjectionMatrix(true);
+   cam.setTarget(new V(0,h,0));cam.getViewMatrix(true);cam.getProjectionMatrix(true);
    scene.updateTransformMatrix(true);project();
  }
  function office(s){
@@ -320,9 +306,7 @@ function createView(canvas){
  function build(s,ui){
    const mode=ui.area;
    const entering=area!==mode;
-   if(area!==mode){focus=aim=0;zoom=0}
-   area=mode;inspect=!!ui.inspect;
-   if(inspect)aim=0;
+   area=mode;
    targets=[];fans=[];partMeshes=[];hand=null;cord=null;
    for(const obj of props)obj.dispose();
    props=[];back?.setEnabled(false);if(mode!=='delivery')dock.hide();
@@ -346,7 +330,7 @@ function createView(canvas){
    }
    if(mode==='city'){city.show(s,ui.city);return}
    if(mode==='delivery'){
-     if(dock){dock.show(s,ui.page,3);targets=dock.targets}
+     dock.show(s,ui.parcels);targets=dock.targets;
    }else bench(s,ui);
    camera();
  }
@@ -382,14 +366,6 @@ function createView(canvas){
    else if(area==='delivery')dock.update(s,t,dt);
    else if(area==='city')city.update(s,t,dt);
    else if(area==='grid'||area==='cooling')utilities.update(s,t,dt);
-   else if(area==='office'){/* fixed camera */}
-   else if(Math.abs(aim-focus)>.001||Math.abs(zoom-Number(inspect))>.001||dirty){
-     const mix=reduced.matches?1:1-Math.exp(-dt*18);
-     focus+=(aim-focus)*mix;zoom+=(Number(inspect)-zoom)*mix;
-     if(Math.abs(aim-focus)<.002)focus=aim;
-     if(Math.abs(zoom-Number(inspect))<.002)zoom=Number(inspect);
-     camera();changed=true;dirty=false;
-   }
    if(!reduced.matches){
      for(const f of fans)f.rotation.z=t*8;
      if(snap&&!snap.obj.isDisposed()){
@@ -405,14 +381,9 @@ function createView(canvas){
    const obj=partMeshes.find(o=>o.k===slot)?.part;
    if(obj)snap={at:performance.now(),obj};
  }
- function pan(dx){if(!inspect&&area==='desk'){focus=aim=clamp(focus-dx*6.15/height,stops[0],stops.at(-1));dirty=true}}
- function turn(dir){
-   aim=(dir>0?stops.find(v=>v>aim+.18):stops.slice().reverse().find(v=>v<aim-.18))??aim;
- }
- function look(x){aim=clamp(x,stops[0],stops.at(-1))}
  resize();
- return {build,draw,resize,hall,city,utilities,moveHand,pan,turn,look,clickIn,refreshHall(){dirty=true},
-   get focus(){return focus},loop:fn=>engine.runRenderLoop(fn),get targets(){return targets},get perPage(){return 3}};
+ return {build,draw,resize,hall,city,utilities,moveHand,clickIn,refreshHall(){dirty=true},
+   loop:fn=>engine.runRenderLoop(fn),get targets(){return targets}};
 }
-Object.assign(W,{createView,order,slotNames,cableNames});
+Object.assign(W,{createView,order,slotNames,cableNames,shelfSize});
 })();

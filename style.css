@@ -23,7 +23,7 @@ svg{height:100%;width:100%}
 #money i{position:absolute;width:calc(var(--u)*1.22);left:calc(var(--u)*-.33);transform:rotate(-4deg);filter:drop-shadow(0 2px #112c40)}
 #money small{font-size:.58em;color:var(--sea);font-weight:700;letter-spacing:0}
 #meters{position:absolute;left:var(--l);top:calc(var(--t) + var(--u) + 9px);font-size:calc(var(--u)*.294);padding:.31em .65em .31em .39em;border-width:2px;border-radius:10px;gap:.42em}
-#meters span{display:flex;align-items:center;gap:.18em;white-space:nowrap}
+#meters span{display:inline-flex;align-items:center;gap:.18em;white-space:nowrap}
 #meters svg{width:1.28em;height:1.28em}
 #meters.hot{background:#b93422}
 aside{position:absolute;top:var(--t);right:var(--r);display:flex;gap:9px}
@@ -97,7 +97,8 @@ b,strong{font-weight:740}
 #extra.hall{left:50%;right:auto;transform:translateX(-50%)}
 #extra button{font-size:clamp(12px,1.95vh,19px);padding:9px 12px;border-radius:12px;border-width:2px}
 #extra button.mark{border-color:#ffcb37}
-#extra button[data-do=collectAll]{background:var(--yellow);color:var(--ink)}
+#spots .opened .caption{top:calc(155% + 5px);color:var(--sea);pointer-events:none}
+#hud[data-area=desk]~#toast{top:calc(var(--t) + var(--u) + 8px);bottom:auto}
 #hud[data-area=delivery]~#toast{top:calc(var(--t) + var(--u) + 10px);bottom:auto}
 #hud.rack-assembly~#toast{bottom:calc(var(--b) + var(--u) + 9px);left:auto;right:var(--r);transform:none;max-width:27vw;font-size:clamp(11px,1.9vh,18px)}
 #hud[data-area=delivery] .caption{width:max-content;max-width:113%;white-space:normal;padding:4px;overflow-wrap:anywhere}
@@ -190,7 +191,8 @@ b,strong{font-weight:740}
 }
 
 #meters button{gap:.12em;min-height:1.65em}
-#meters button+button{padding-left:.42em;border-left:1px solid #ffffff2b}
+#meters span+span{margin-left:.32em}
+#meters button+button,#meters span+span{padding-left:.42em;border-left:1px solid #ffffff2b}
 #spots .station{color:white;overflow:visible;transition:filter .14s}
 #spots .station .tag,#spots .station .stem{position:absolute;left:calc(50% + var(--dx));top:calc(50% + var(--dy))}
 #spots .station .tag{translate:-50% -50%;display:flex;align-items:center;gap:.44em;padding:.3em .72em .3em .38em;white-space:nowrap;border-radius:1.25em;background:#10273dee;color:white;font-size:clamp(12px,1.9vh,18px);border:2px solid #a4c8cc;box-shadow:0 3px #07142588,0 3px 9px #14213548}

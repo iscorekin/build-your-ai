@@ -312,3 +312,31 @@
  #panel.webshop .bl-nav button{font-size:11px}
  .bl-head,.bl-cart-list .bl-row{gap:4px}
 }
+
+.bl-cable-heading{margin-top:0}
+.bl-cables{display:grid;grid-template-columns:1fr 1fr;gap:var(--bl-gap)}
+.bl-cables .bl-hero{min-height:0;align-items:stretch;flex-direction:column;padding:6%}
+.bl-cables .bl-hero:last-child{background:linear-gradient(120deg,#103988,#155ccb 65%,#258bed)}
+.bl-cables .bl-copy{display:flex;flex-direction:column;width:100%}
+.bl-cables .bl-art{position:relative;order:-1;width:100%;right:auto;height:clamp(126px,24vh,230px)}
+.bl-cables .bl-headline{font-size:clamp(20px,2.7vw,30px)}
+.bl-cables .bl-spec{margin-bottom:12px}
+.bl-cables .bl-amount{margin-top:auto;gap:8px}
+@media(max-height:560px) and (orientation:landscape){
+ .bl-cables .bl-hero{padding:clamp(12px,4vh,24px) 4%;min-height:clamp(147px,calc(100vh - 192px),260px)}
+ .bl-cables .bl-art{position:absolute;inset:8px 2% auto auto;width:36%;height:55%}
+ .bl-cables .bl-headline{font-size:clamp(15px,2.45vw,24px)}
+ .bl-cables .bl-spec,.bl-cables .bl-kicker{font-size:12px}
+ .bl-cables .bl-spec{margin-bottom:18px}
+ .bl-cables .bl-amount{gap:5px}
+ .bl-cables .bl-amount b{font-size:18px}
+ #panel.webshop .bl-cables button{font-size:13px;padding:0 8px;gap:4px}
+}
+@media(max-width:600px){
+ #panel.webshop .bl-cables button svg{display:none}
+ #panel.webshop .bl-nav button{font-size:11px}
+}
+@media(max-height:345px) and (orientation:landscape){
+ .bl-cable-heading{margin-bottom:6px}
+ .bl-cable-heading b{font-size:16px}
+}

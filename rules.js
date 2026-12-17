@@ -3,6 +3,7 @@
 (() => {
 'use strict';
 const slots=['cpu','cooler','ssd','psu','ram','gpu'];
+const cables=['powerCable','lanCable'];
 const first=['cpu','cooler','ssd','psu300','ram8','gpu1'];
 const missingPart=['процессор','кулер','накопитель','блок питания','память','видеокарту'];
 const owns=(dict,key)=>typeof key==='string'&&Object.prototype.hasOwnProperty.call(dict,key);
@@ -16,6 +17,8 @@ for(const [tier,price,watts,boost,gen] of [
 ]) part(tier===1?'cpu':'cpu'+tier,'Процессор К'+tier,'cpu',price,{tier,watts,boost,gen});
 part('cooler','Кулер 300','cooler',20,{air:300,watts:15});
 part('cooler2','Кулер 800','cooler',85,{air:800,watts:15,gen:1});
+part('powerCable','Кабель питания','cable',10);
+part('lanCable','Сетевой кабель','cable',10);
 part('ssd','SSD 250 ГБ','ssd',30,{watts:15});
 for (const [psu,price,gen] of [[300,40,-1],[550,105,1],[850,210,2]]) {
   part('psu'+psu,'Блок '+psu+' Вт','psu',price,{psu,gen});
@@ -119,7 +122,7 @@ function setBlades(r,count) {
 }
 function newGame() {
   return {
-    version:1,cash:150,room:0,rigs:[machine('case')],selected:0,
+    version:2,cash:150,room:0,rigs:[machine('case')],selected:0,
     bag:first.slice(0,4),tray:first.slice(0,4),useTray:false,
     cart:[],orders:first.slice(4).map(id=>({id,left:0,open:false})),
     door:false,temp:22,lines:[...rooms[0].lines],tripped:[false,false],
@@ -131,7 +134,7 @@ function newGame() {
 // The inventory holds quantities. Each stack keeps a physical slot until its
 // last copy leaves the bench. Never let a hint, a drag or a gap reorder it.
 function arrangeBench(s,previous=s.tray) {
-  const pending=new Set(s.bag);
+  const pending=new Set(s.bag.filter(id=>parts[id].slot!=='cable'));
   const tray=previous.slice(0,Object.keys(parts).length).map(id=>pending.delete(id)?id:null);
   for(const id of pending) {
     const free=tray.indexOf(null);
@@ -140,7 +143,7 @@ function arrangeBench(s,previous=s.tray) {
   while(tray.length&&!tray.at(-1))tray.pop();
   s.tray=tray;
   // The loose CPU and RAM share a spot and a full-size GPU spans two.
-  // Once the pull-out tray is needed, leave it out until the bench clears.
+  // Keep the compact layout until the bench clears.
   const zones=tray.filter(Boolean).map(id=>parts[id].slot==='ram'?'cpu':parts[id].slot);
   s.useTray=!!tray.length&&(s.useTray||tray.length>4||new Set(zones).size<zones.length||
     (zones.includes('gpu')&&zones.length>1));
@@ -252,7 +255,7 @@ function hasFallback(s,exclude) {
 }
 function locked(s,item) {
   if(!item||item.internal||item.legacy) return 'Недоступно';
-  if(s.gen<item.gen) return 'Выпусти модель «'+models[item.gen].name+'»';
+  if(s.gen<item.gen) return 'Требуется модель G'+item.gen;
   if(s.room<item.room) return 'Нужно помещение «'+rooms[item.room].name+'»';
   return '';
 }
@@ -263,7 +266,35 @@ const deliverySeconds=part=>part.slot==='kit'?5:3;
 const capacity=s=>s.rigs.length+s.orders.reduce((a,o)=>a+(parts[o.id].count||0),0);
 function pcRecipe(s) {
   const r=s.rigs[s.selected];
-  return r.type==='pc'&&!spec(r).error?['case',...slots.map(k=>r.parts[k])]:[];
+  return r.type==='pc'&&!spec(r).error?['case',...slots.map(k=>r.parts[k]),...cables]:[];
+}
+// A PC owns a cable as long as at least one end is plugged in. Ready-made
+// systems and rack chassis include their own harnesses.
+const attached=(r,j)=>r.wires[2*j]||r.wires[2*j+1];
+const hasCable=(s,r,j)=>r.type!=='pc'||attached(r,j)||s.bag.includes(cables[j]);
+const missingCable=(s,r)=>cables.find((id,j)=>!hasCable(s,r,j));
+function setWire(s,r,i,value) {
+  if(r.wires[i]===value)return;
+  if(r.type==='pc'&&!r.wires[i^1]){
+    const id=cables[i>>1];
+    if(value)s.bag.splice(s.bag.indexOf(id),1);
+    else s.bag.push(id);
+  }
+  r.wires[i]=value;
+}
+function setAllWires(s,r,value) {
+  for(let i=0;i<r.wires.length;i++)setWire(s,r,i,value);
+}
+function hasSpare(s,id) {
+  return s.bag.filter(x=>x===id).length>1||s.orders.some(o=>o.id===id)||
+    s.rigs.some(r=>r.type==='pc'&&attached(r,cables.indexOf(id)));
+}
+// Before the first release there is no income to replace spent start-up funds.
+function reserve(s,total,ids) {
+  if(s.gen>=0)return '';
+  const needed=cables.filter((id,j)=>!hasCable(s,s.rigs[0],j)&&!ids.includes(id)&&!s.orders.some(o=>o.id===id));
+  const amount=needed.reduce((sum,id)=>sum+parts[id].price,0);
+  return amount>s.cash-total?'Оставь на кабели $'+amount:'';
 }
 // A cart is a list of IDs only. Money and floor space change at checkout.
 function cartSummary(s) {
@@ -280,10 +311,10 @@ function cartSummary(s) {
   }
   const free=rooms[s.room].limit-capacity(s);
   if(!problem)problem=!s.cart.length?'Корзина пуста':seats>free?'Нет места для техники':
-    total>s.cash?'Не хватает денег':'';
+    total>s.cash?'Не хватает денег':reserve(s,total,s.cart);
   return {total,seats,free,seconds,quantities,problem};
 }
-const canReconnect=(s,r)=>(r.type==='pc'||r.blades!==undefined)?r.started:s.connected.includes(r.type);
+const canReconnect=(s,r)=>r.type==='pc'?r.started&&!missingCable(s,r):r.blades!==undefined?r.started:s.connected.includes(r.type);
 function reason(s,action,arg) {
   const r=s.rigs[s.selected], part=owns(parts,arg)?parts[arg]:null;
   const order=Number.isInteger(arg)&&s.orders[arg],line=Number.isInteger(arg)&&s.lines[arg];
@@ -296,7 +327,7 @@ function reason(s,action,arg) {
       return s.cash<price?'Не хватает денег на модуль':'';
     }
     case 'fit':
-      if(!part||!s.bag.includes(arg)) return 'Сначала возьми деталь';
+      if(!part||part.slot==='cable'||!s.bag.includes(arg)) return 'Сначала возьми деталь';
       if(r.type!=='pc') return 'Детали меняются только в ПК';
       if(part.slot==='cooler'&&!r.parts.cpu) return 'Сначала установи процессор';
       if(part.slot==='cpu'&&r.parts.cooler) return 'Сначала сними кулер';
@@ -307,12 +338,14 @@ function reason(s,action,arg) {
       return arg==='cpu'&&r.parts.cooler?'Сначала сними кулер':'';
     case 'wire':
       if(r.blades===0) return 'Сначала установи модуль';
-      return Number.isInteger(arg)&&arg>=0&&arg<r.wires.length?'':'Нет разъёма';
+      if(!Number.isInteger(arg)||arg<0||arg>=r.wires.length)return 'Нет разъёма';
+      return hasCable(s,r,arg>>1)?'':arg<2?'Купи кабель питания':'Купи сетевой кабель';
     case 'power':
       if(r.on) return '';
       if(s.tripped[r.line]) return 'Включи автомат линии '+(r.line+1);
       if(s.temp>=45) return 'Открой ворота или добавь охлаждение';
       if(spec(r).error) return spec(r).error;
+      if(missingCable(s,r))return 'Нужны кабели из магазина';
       if(!r.wires[0]||!r.wires[1]) return 'Подключи питание';
       if(!r.wires[2]||!r.wires[3]) return 'Подключи сеть';
       return r.wires.every(Boolean)?'':'Подключи водяное охлаждение';
@@ -324,7 +357,7 @@ function reason(s,action,arg) {
       if(action==='open') return order.open?'Коробка уже открыта':'';
       return !order.open?'Открой коробку':'';
     case 'buy':
-      return gate(s,part)||(part.slot==='kit'&&capacity(s)+part.count>rooms[s.room].limit?'Нет места для техники':'');
+      return gate(s,part)||reserve(s,part.price,[arg])||(part.slot==='kit'&&capacity(s)+part.count>rooms[s.room].limit?'Нет места для техники':'');
     case 'cartAdd':
       return locked(s,part)||(part.count&&part.count+cartSummary(s).seats+capacity(s)>rooms[s.room].limit?'Нет места для техники':'');
     case 'cartPC': {
@@ -340,11 +373,9 @@ function reason(s,action,arg) {
     case 'cartRemove':
       return s.cart.includes(arg)?'':'Товара нет в корзине';
     case 'checkout':return cartSummary(s).problem;
-    case 'collectAll':
-      if(!s.door)return 'Открой ворота';
-      return s.orders.some(o=>!o.left)?'':'Дождись доставки';
     case 'sell':
       if(!s.bag.includes(arg)) return 'Этой детали нет на столе';
+      if(part.slot==='cable')return hasSpare(s,arg)?'':'Оставь кабель для одного ПК';
       return hasFallback(s,arg)?'':'Оставь комплект для одного ПК';
     case 'train': {
       if(s.training) return '';
@@ -419,7 +450,7 @@ function tryConnect(s) {
     if(line<0) continue;
     loads[line]+=w;
     m.line=line;
-    m.wires.fill(true);
+    setAllWires(s,m,true);
     m.on=true;
     count++;
   }
@@ -437,19 +468,16 @@ function fix(s) {
   s.deadline=0;
   s.fault=null;
 }
-function receive(s,orders) {
-  const firstRig=s.rigs.length;
-  for(const {id} of orders) {
-    const item=parts[id];
-    if(item.slot!=='kit') {
-      s.bag.push(id);
-      continue;
-    }
+function receive(s,{id,withCables}) {
+  const item=parts[id];
+  if(item.slot!=='kit')s.bag.push(id);
+  else {
     const {loads}=stats(s);
     const line=loads.findIndex((n,i)=>!s.tripped[i]&&n+spec(item).watts<=s.lines[i]);
-    for(let i=0;i<item.count;i++) s.rigs.push(machine(id,Math.max(0,line)));
+    s.selected=s.rigs.length;
+    for(let i=0;i<item.count;i++)s.rigs.push(machine(id,Math.max(0,line)));
+    if(withCables||item.legacy)s.bag.push(...cables);
   }
-  if(s.rigs.length>firstRig)s.selected=firstRig;
   arrangeBench(s);
 }
 function act(s,action,arg) {
@@ -472,7 +500,7 @@ function act(s,action,arg) {
       break;
     }
     case 'wire':
-      r.wires[arg]=!r.wires[arg];
+      setWire(s,r,arg,!r.wires[arg]);
       if(!r.wires[arg]&&arg!==2&&arg!==3) r.on=false;
       if(s.fault==='lan'&&s.selected===s.faultRig&&arg===2&&r.wires[arg]) fix(s);
       break;
@@ -482,13 +510,7 @@ function act(s,action,arg) {
       break;
     case 'door':s.door=!s.door;break;
     case 'open':s.orders[arg].open=true;break;
-    case 'collect':receive(s,s.orders.splice(arg,1));break;
-    case 'collectAll': {
-      const arrived=s.orders.filter(o=>!o.left);
-      s.orders=s.orders.filter(o=>o.left>0);
-      receive(s,arrived);
-      break;
-    }
+    case 'collect':receive(s,s.orders.splice(arg,1)[0]);break;
     case 'cartAdd':s.cart.push(arg);break;
     case 'cartPC':s.cart.push(...pcRecipe(s));break;
     case 'cartLess':s.cart.splice(s.cart.lastIndexOf(arg),1);break;
@@ -531,7 +553,7 @@ function act(s,action,arg) {
       break;
     case 'disconnect':
       r.on=false;
-      r.wires.fill(false);
+      setAllWires(s,r,false);
       break;
     case 'connect':
       if(!tryConnect(s)) return 'Проверь автоматы или добавь линию';
@@ -577,7 +599,7 @@ function act(s,action,arg) {
         s.temp=22;
         s.door=false;
         for(const m of s.rigs) {
-          m.wires.fill(false);
+          setAllWires(s,m,false);
           m.on=false;
           m.line=0;
         }
@@ -680,7 +702,7 @@ const valid=id=>owns(parts,id)&&!parts[id].internal;
 // persisted part prices, component ratings or circuit limits.
 function restore(raw) {
   const s=newGame();
-  if(!raw||raw.version!==s.version||!Array.isArray(raw.rigs)||raw.rigs[0]?.id!=='case') return s;
+  if(!raw||(raw.version!==s.version&&raw.version!==1)||!Array.isArray(raw.rigs)||raw.rigs[0]?.id!=='case') return s;
   s.room=index(raw.room,rooms.length-1);
   const room=rooms[s.room];
   s.cash=bounded(raw.cash,0,1e18,150);
@@ -716,6 +738,10 @@ function restore(raw) {
   }
   s.selected=index(raw.selected,s.rigs.length-1);
   s.bag=list(raw.bag).filter(id=>valid(id)&&parts[id].slot!=='kit');
+  // v1 supplied both cables with every PC, even in an unopened paid case.
+  if(raw.version===1)for(const r of s.rigs)if(r.type==='pc'){
+    cables.forEach((id,j)=>{if(!attached(r,j))s.bag.push(id)});
+  }
   s.cart=list(raw.cart).filter(id=>valid(id)&&!locked(s,parts[id]));
   s.orders=[];
   let reserved=s.rigs.length;
@@ -728,6 +754,7 @@ function restore(raw) {
     const left=bounded(data.left,0,deliverySeconds(batch?parts.case:part));
     const order={id:data.id,left,open:!left&&!!data.open};
     if(batch)order.batch=true;
+    if(data.id==='case'&&(raw.version===1||data.withCables===true))order.withCables=true;
     s.orders.push(order);
   }
   if(!hasFallback(s)) s.bag.push(...first);
@@ -757,7 +784,7 @@ function restore(raw) {
   if(s.jobs.length) refreshJobs(s);
   return s;
 }
-const api={parts,slots,first,rooms,models,phases,services,jobs,factors,awayLimit,awayFactor,career,
+const api={parts,slots,first,cables,hasCable,missingCable,locked,rooms,models,phases,services,jobs,factors,awayLimit,awayFactor,career,
   newGame,restore,act,reason,spec,stats,tick,grade,sellPrice,deliverySeconds,capacity,canReconnect,cartSummary,pcRecipe};
 if(typeof window!=='undefined') window.Rules=api;
 if(typeof module!=='undefined') module.exports=api;

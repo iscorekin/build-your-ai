@@ -318,7 +318,7 @@ function createDelivery({scene,material,model:Model}){
   }
   let architecture,door,close,van,last='',lift=0;
   const targets=[],parcels=new Map();
-  function show(s,page=0,pageSize=3){
+  function show(s,orders){
     const aspect=canvas.clientWidth/max(1,canvas.clientHeight);
     const narrow=aspect<.91;
     const key=s.room+'/'+narrow;
@@ -340,7 +340,6 @@ function createDelivery({scene,material,model:Model}){
     close.setEnabled(s.door);
     targets.push({id:'door',pos:s.door?close.position.asArray():[0,1.578,-1.53],
       w:s.door?.552:1.297,h:s.door?.609:.997,text:s.door?'Закрыть ворота':'Открыть ворота',action:'door'});
-    const first=page*pageSize,orders=s.orders.slice(first,first+pageSize);
     const scale=narrow&&orders.length>2?.714:1;
     for(const [order,pack] of parcels){
       if(!orders.includes(order)){
@@ -348,21 +347,21 @@ function createDelivery({scene,material,model:Model}){
         parcels.delete(order);
       }
     }
-    if(entering&&!orders.some(o=>parcels.has(o)))van.roll=orders.some(o=>!o.left)?.32:0;
+    if(entering&&!orders.some(o=>parcels.has(o)))van.roll=orders.some(Boolean)?.32:0;
     orders.forEach((order,i)=>{
-      if(order.left>0)return;
+      if(!order)return;
       let pack=parcels.get(order);
       if(!pack){
         pack=packageFor(order);
         parcels.set(order,pack);
       }
-      const x=(i-(orders.length-1)/2)*1.68*scale,idx=first+i;
+      const x=(i-(orders.length-1)/2)*1.68*scale,idx=s.orders.indexOf(order);
       pack.base.position.x=x;
       pack.base.position.y=.067;
       pack.base.position.z=-.255;
       pack.base.scaling.setAll(scale);
-      if(s.door)targets.push({id:'box'+idx,pos:[x,.067+(order.open?.967:.574)*scale,-.47],w:1.425*scale,
-        h:(order.open?1.698:1.151)*scale,text:Rules.parts[order.id].name,action:order.open?'collect':'open',arg:idx});
+      if(s.door)targets.push({id:'box'+idx,pos:[x,.067+(order.open?1.47:.574)*scale,order.open?-.255:-.47],w:1.425*scale,
+        h:(order.open?.98:1.151)*scale,text:Rules.parts[order.id].name,action:order.open?'collect':'open',arg:idx});
     });
     update(s,0,0);
   }

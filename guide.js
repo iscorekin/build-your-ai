@@ -56,6 +56,8 @@ function recommend(s){
    return slot==='psu'&&p.gpu?supplyFor(p):R.first[missing];
  }
  if(r.type==='pc'&&!enoughPower(p))return supplyFor(p);
+ const cable=R.missingCable(s,r);
+ if(cable)return s.orders.some(o=>o.id===cable)?'':cable;
  if(g<0&&!s.training)return '';
  if(g<2)return R.parts[p.gpu]?.tf<4?'gpu4':'';
  const path=['psu550','cooler2','ram16','gpu12','ram32','gpu40','ram64','gpu110'];
@@ -82,6 +84,12 @@ function recommend(s){
  }
  return '';
 }
+// Keep a gap after pickup so the remaining boxes stay in place.
+function parcels(s,ui){
+ const row=ui.parcels?.map(o=>s.orders.includes(o)?o:null);
+ if(row?.some(Boolean))return row;
+ return s.orders.filter(o=>!o.left).slice(0,ui.size);
+}
 function guide(s,ui,z){
  const r=s.rigs[s.selected],p=r.parts,n=s.gen+1,m=R.models[n],a=ui.area;
  const {held}=ui;
@@ -90,8 +98,7 @@ function guide(s,ui,z){
  const grid=()=>needsLine(s,z)?goal('Электрик','Добавь линию питания','grid'):goal('Подключение','Запусти все машины','grid');
  const swap=(slot,label='Улучшение')=>{
    if(slot==='cpu'&&p.cooler)slot='cooler';
-   return ui.inspect?goal(label,'Вытяни '+verbs[W.order.indexOf(slot)]+' на стол','remove-'+slot):
-     goal(label,'Приблизь корпус ПК','chassis');
+   return goal(label,'Вытяни '+verbs[W.order.indexOf(slot)]+' на стол','remove-'+slot);
  };
  if(held?.startsWith('remove-')||held?.startsWith('pull'))return goal('Разборка','Вытяни на стол','mat');
  if(s.fault==='breaker')return goal('Сбой питания','Включи автомат №'+(s.faultLine+1),'grid',0,0,time(s.deadline),true);
@@ -107,9 +114,10 @@ function guide(s,ui,z){
  if(a==='delivery'){
    if(!s.orders.length)return desk();
    if(!s.door)return goal('Доставка','Открой ворота','door');
-   const i=s.orders.findIndex((o,i)=>i>=ui.page*ui.size&&i<(ui.page+1)*ui.size&&o.left<=0);
-   if(i<0)return s.orders.some(o=>!o.left)?goal('Доставка','Следующая посылка','page'):goal('Доставка','Заказ в пути','wait',0,0,time(Math.min(...s.orders.map(o=>o.left))));
-   const o=s.orders[i];return goal(R.parts[o.id].name,o.open?'Забери заказ':'Открой коробку','box'+i);
+   const row=parcels(s,ui);
+   const o=row.find(o=>o&&!o.open)||row.find(Boolean);
+   if(!o)return goal('Доставка','Заказ в пути','wait',0,0,time(Math.min(...s.orders.map(o=>o.left))));
+   return goal(R.parts[o.id].name,o.open?'Забери предмет':'Открой коробку','box'+s.orders.indexOf(o));
  }
  if(held&&R.parts[held])return assembly(p[R.parts[held].slot]?'Замени '+verbs[W.order.indexOf(R.parts[held].slot)]:'Установи '+verbs[W.order.indexOf(R.parts[held].slot)],'slot');
  const connected=r.wires.filter(Boolean).length,wire=r.wires.indexOf(false);
@@ -154,6 +162,10 @@ function guide(s,ui,z){
    }
    return goal('Линия №'+(tripped+1),'Включи автомат','grid',0,0,'',true);
  }
+ if(!s.fault&&!held&&wire>=0&&!R.hasCable(s,r,wire>>1)){
+   const id=R.cables[wire>>1],ordered=s.orders.some(o=>o.id===id);
+   return goal('Подключение',(ordered?'Забери ':'Купи ')+R.parts[id].name.toLowerCase(),ordered?'delivery':'shop');
+ }
  if(!s.fault&&!held&&!connected&&R.canReconnect(s,r)&&!R.reason(s,'connect'))return grid();
  if(s.fault==='lan'||wire>=0){
    const i=held?.startsWith('plug')?Number(held.slice(4)):s.fault?2:wire;
@@ -176,7 +188,7 @@ function guide(s,ui,z){
  if(s.training){
    if(!z.speed)return goal('Нет мощности','Проверь питание','grid');
    if(canBuy&&s.gen<1)return goal('Обучение', 'Закажи '+buy.name,'shop',s.progress,1,time(z.eta));
-   return goal(m.name,canBuy&&z.eta>12?'Закажи '+buy.name:'Идёт обучение',canBuy&&z.eta>12?'shop':'terminal',s.progress,1,time(z.eta));
+   return goal(R.career.profile(s,n).name,canBuy&&z.eta>12?'Закажи '+buy.name:'Идёт обучение',canBuy&&z.eta>12?'shop':'terminal',s.progress,1,time(z.eta));
  }
  if(buy&&(canBuy||m.room>s.room||n>=3&&s.room<2)){
    const value=money(buy.price);
@@ -187,7 +199,7 @@ function guide(s,ui,z){
    if(s.buildLeft>0)return goal('Стройка',b.name,'movePanel',1-s.buildLeft/b.seconds,1,time(s.buildLeft));
    return goal(s.room===3?'Стройка':'Переезд',b?.name||'Переезжай в пустыню','movePanel',b?Math.min(1,s.cash/b.price):0,1,b?money(b.price):'');
  }
- return goal('Поколение '+n,s.progress?'Продолжи обучение':'Обучи ИИ «'+m.name+'»','terminal',s.progress,1,Math.floor(s.progress*100)+'%');
+ return goal('Поколение '+n,s.progress?'Продолжи обучение':'Обучи ИИ G'+n,'terminal',s.progress,1,Math.floor(s.progress*100)+'%');
 }
-window.SiliconGuide={guide,fmt,money,time,rigName,recommend};
+window.SiliconGuide={guide,parcels,fmt,money,time,rigName,recommend};
 })();

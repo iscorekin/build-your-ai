@@ -2,8 +2,9 @@
 (() => {
 'use strict';
 const R=Rules,{recommend,fmt,money,rigName}=SiliconGuide;
-const categories=['Видеокарты','Детали','Системы','Продажа'];
-const routes=['gpu','parts','systems','trade-in','cart'];
+const categories=['Видеокарты','Детали','Системы','Продажа','Корзина','Кабели'];
+const tabFor=slot=>slot==='kit'?2:slot==='cable'?5:slot&&slot!=='gpu'?1:0;
+const routes=['gpu','parts','systems','trade-in','cart','cables'];
 const inventory=Object.values(R.parts).filter(p=>!p.internal&&!p.legacy);
 const buttons={
   back:'<path d="m9 5-7 7 7 7M3 12h17"/>',
@@ -115,8 +116,23 @@ function rack(p){
    (liquid?rect(5,7,3,107,c)+rect(71,7,3,107,'#775bff'):''));
  return group('translate(69 22)',server);
 }
+function cable(p){
+ const power=p.id==='powerCable',body=power?'#263852':'#2368d8',light=power?'#637692':'#63b8ff';
+ const loop='M49 90C43 16 145 1 174 39C218 95 112 142 78 94C48 50 136 11 165 54C195 102 92 121 93 76C93 48 135 45 148 63C167 92 207 73 209 94';
+ const plug=(x,angle)=>group('translate('+x+' 88) rotate('+angle+')',
+  (power?rect(-9,39,5,20,metal,2)+rect(4,39,5,20,metal,2):
+    rect(-12,33,24,22,'#b5e1fe',2)+stripes(-9,43,6,2,10,gold,3))+
+  rect(-9,-5,18,24,body,4)+rect(-16,9,32,32,ink,5)+rect(-14,8,28,28,body,4)+
+  rect(-11,12,22,4,power?gold:aqua,1)+repeat(3,i=>rect(-8,21+i*4,16,2,light,1)));
+ return '<g fill="none" stroke-linecap="round">'+
+  '<path d="'+loop+'" stroke="'+ink+'" stroke-width="15"/><path d="'+loop+'" stroke="'+body+'" stroke-width="12"/>'+
+  '<path d="'+loop+'" stroke="'+light+'" stroke-width="3" transform="translate(0 -3)"/></g>'+
+  group('rotate(-9 112 39)',rect(100,10,22,54,foil,5)+rect(104,20,14,34,power?gold:aqua,2))+
+  plug(49,-20)+plug(209,18);
+}
 function hardware(p){
  switch(p.slot){
+   case 'cable':return cable(p);
    case 'gpu':return card(p);
    case 'psu':case 'cooler':return cube(p);
    case 'ram':return memory(p);
@@ -138,8 +154,9 @@ function figures(ids){
 const illustration=p=>'<svg class="bl-item" aria-hidden="true" viewBox="0 0 260 160">'+use(p.id)+'</svg>';
 const watts=x=>x>=1000?fmt(x/1000,2)+' кВт':x+' Вт';
 function detail(p) {
+ if(p.slot==='cable')return p.id==='powerCable'?'От ПК к розетке':'От ПК к роутеру';
  if(p.slot==='kit'){
-   if(p.id==='case')return 'Установи 6 деталей и подключи кабели.';
+   if(p.id==='case')return 'Понадобятся 6 деталей и 2 кабеля. Продаются отдельно.';
    const z=R.spec(p);
    if(p.bladePrice)return 'Модули по '+money(p.bladePrice)+' при установке. От 1 до 4, до '+fmt(z.tf)+' TF.';
    return fmt(z.tf*p.count)+' TF · '+watts(z.watts*p.count)+' · '+p.units*p.count+' GPU';
@@ -153,10 +170,14 @@ function detail(p) {
 }
 function label(s,p){
  const r=s.rigs[s.selected];
- if(p.id==='case'&&s.gen<0)return 'Сначала выпусти первый ИИ';
- if(p.gen>s.gen)return 'Нужна модель «'+R.models[p.gen].name+'»';
- if(p.room>s.room)return 'Нужно открыть «'+R.rooms[p.room].name+'»';
+ const requirement=R.locked(s,p);
+ if(requirement)return requirement;
  if(s.orders.some(o=>o.id===p.id))return 'В заказе';
+ if(p.slot==='cable'){
+   const stock=s.bag.filter(id=>id===p.id).length;
+   if(stock)return 'На складе × '+stock;
+   return r.type!=='pc'?'В комплекте':R.hasCable(s,r,R.cables.indexOf(p.id))?'Подключён':'Нужен для сборки';
+ }
  if(s.bag.includes(p.id))return 'На столе';
  if(r.parts[p.slot]===p.id)return 'Установлено';
  if(r.type==='pc'&&p.slot!=='kit'){
@@ -202,10 +223,10 @@ function product(s,p){
 function places(s){
  const room=R.rooms[s.room],used=s.rigs.length;
  const taken=R.capacity(s),reserved=taken-used,free=room.limit-taken;
- let tip='У ворот можно забрать весь заказ за одно нажатие.';
+ let tip='У ворот открой коробки и забери каждый предмет.';
  let action='';
  if(reserved){
-   tip='Открой ворота и нажми «Забрать всё».';
+   tip='Нажми на коробку, затем на предмет.';
    action='<button data-do="delivery">'+glyph('truck')+'К доставке</button>';
  }else if(!free){
    const last=s.room===R.rooms.length-1;
@@ -213,7 +234,7 @@ function places(s){
    action=last?'<button data-do="tab" data-arg="3">К продаже</button>':'<button data-do="movePanel">На карту города</button>';
  }else if(!R.reason(s,'cartPC')){
    const cost=R.pcRecipe(s).reduce((sum,id)=>sum+R.parts[id].price,0);
-   tip='Ещё один ПК как №'+(s.selected+1)+' · корпус и 6 деталей';
+   tip='Ещё один ПК как №'+(s.selected+1)+' · корпус, 6 деталей и 2 кабеля';
    action='<button data-do="cartPC" aria-label="Добавить комплект для сборки за '+money(cost)+'">'+glyph('buy')+'Комплект за '+money(cost)+'</button>';
  }else if(R.cartSummary(s).seats>=free){
    tip='Техника в корзине займёт все свободные места.';
@@ -224,9 +245,10 @@ function places(s){
    '<div class="bl-tip">'+tip+'</div>'+action+'</div>';
 }
 function catalogue(s,tab,ids){
- const items=inventory.filter(p=>(p.slot==='kit'?2:p.slot==='gpu'?0:1)===tab);
+ const items=inventory.filter(p=>tabFor(p.slot)===tab);
  items.forEach(p=>ids.add(p.id));
  const best=recommend(s);
+ if(tab===5)return '<div class="bl-heading bl-cable-heading"><b>Для ПК нужны оба кабеля</b><span>'+glyph('truck')+'До ворот за '+R.deliverySeconds(items[0])+' с</span></div><div class="bl-cables">'+items.map(p=>feature(s,p,best)).join('')+'</div>';
  const show=items.find(p=>p.id===best)||items.find(p=>p.id==='gpu4'||p.id==='case')||
   items.find(p=>!R.reason(s,'buy',p.id)&&!label(s,p))||items[0];
  return (tab===2?places(s):'')+feature(s,show,best)+
@@ -240,7 +262,7 @@ function resale(s,ids){
     '<small>'+(reason||sub)+'</small></div><button class="bl-buy'+(reason?' bl-off':'')+'" data-do="'+action+'" data-arg="'+arg+'">Продать · '+money(price)+'</button></div>';
  };
  const loose=[...new Set(s.bag)].map(id=>row(R.parts[id],R.parts[id].name,
-   'На столе × '+s.bag.filter(x=>x===id).length,R.sellPrice(id),R.reason(s,'sell',id),'sell',id));
+   'На складе × '+s.bag.filter(x=>x===id).length,R.sellPrice(id),R.reason(s,'sell',id),'sell',id));
  const rigs=s.rigs.map((r,i)=>i?row(R.parts[r.id.replace(/x4$/,'')],rigName(r,i)+' · '+fmt(R.spec(r).tf)+' TF',
    'Готово к продаже',R.sellPrice(r),R.reason(s,'sellRig',i),'removeRig',i):'');
  return '<div class="bl-exchange">'+glyph('swap')+'<div><b>Верни 75% цены</b>'+
@@ -250,7 +272,7 @@ function resale(s,ids){
 const exact=amount=>'$'+amount.toLocaleString('ru-RU');
 function cart(s,ids,bill){
  const header='<div class="bl-heading"><b>Корзина</b><button data-do="tab" data-arg="0">'+glyph('back')+'К покупкам</button></div>';
- if(!s.cart.length)return header+'<div class="bl-empty">Здесь пока пусто. Добавь детали в корзину, чтобы забрать всё за один раз.</div>';
+ if(!s.cart.length)return header+'<div class="bl-empty">Здесь пока пусто. Добавь товары для общей доставки.</div>';
  const rows=[];
  for(const [id,n] of bill.quantities){
    ids.add(id);
@@ -290,7 +312,7 @@ window.shopPage=(s,ui)=>{
  const due=s.orders.filter(o=>!o.left).length;
  const count=due||s.orders.length;
  const delivery=due?'У ворот':count?'В пути':'Доставка';
- const tabs=categories.map((name,i)=>'<button data-do="tab" data-arg="'+i+'" aria-pressed="'+(tab===i)+'">'+name+'</button>').join('');
+ const tabs=[0,1,5,2,3].map(i=>'<button data-do="tab" data-arg="'+i+'" aria-pressed="'+(tab===i)+'">'+categories[i]+'</button>').join('');
  return figures(ids)+
   '<div class="bl-browser"><button data-do="computer" aria-label="На рабочий стол">'+glyph('back')+'<span>Рабочий стол</span></button>'+
   '<div class="bl-address">'+glyph('secure')+'bytelot.game.local<span>/'+routes[tab]+'</span></div>'+
@@ -302,6 +324,7 @@ window.shopPage=(s,ui)=>{
     glyph('cart')+'<span>Корзина</span><b>'+s.cart.length+'</b></button></div>'+
   '<article>'+content+'</article>'+(tab===4?checkout(s,bill):'');
 };
+window.shopPage.tabFor=tabFor;
 window.shopPage.refresh=(panel,s,ui)=>{
  const balance=panel.querySelector('.bl-balance span');
  if(!balance)return false;

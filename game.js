@@ -2,7 +2,7 @@
 'use strict';
 const R=Rules,W=Workshop,P=SiliconPlatform,{guide,fmt,time,money,recommend,rigName}=SiliconGuide,{button}=SiliconPanels;
 const $=id=>document.getElementById(id);
-const ui={area:'hall',page:0,size:3,held:null,panel:'',tab:0,answers:0,city:0,inspect:false,shelf:0,shelfPages:1,linePage:0};
+const ui={area:'hall',parcels:null,size:3,held:null,panel:'',tab:0,answers:0,city:0,shelf:0,shelfPages:1,linePage:0};
 const reduce=matchMedia('(prefers-reduced-motion: reduce)');
 let portrait=false,s,view,external=false,silenced=false,manual=false,awayAt=0,drag=null,goal,mark,toastTimer;
 let panelHTML='',layout='',last=0,clock=0,sinceSave=0,sinceTick=0,answersAt=0,prevCash=0,nextPayment=2,frame=0;
@@ -122,7 +122,7 @@ function showPanel(z,force=false){
 function open(key,tab){
  const was=manual;
  if(['computer','terminal','shop','exam','result'].includes(key)&&ui.area!=='office'){
-   ui.panel='';ui.area='office';ui.inspect=false;rebuild();
+   ui.panel='';ui.area='office';rebuild();
  }
  $('panel').className=key==='shop'?'webshop':key;
  $('veil').classList.toggle('office',ui.area==='office');
@@ -134,7 +134,7 @@ function open(key,tab){
  ui.cancel=-1;
  if(key==='shop'&&tab===undefined){
    const slot=R.parts[recommend(s)]?.slot;
-   ui.tab=slot==='kit'?2:slot&&slot!=='gpu'?1:0;
+   ui.tab=shopPage.tabFor(slot);
  }
  if(key==='exam'){answersAt=clock;ui.answers=0}
  $('veil').hidden=!key;$('hud').inert=!!key;
@@ -142,21 +142,16 @@ function open(key,tab){
  else{panelHTML='';$('panel').innerHTML=''}
 }
 function change(area){
- open('');ui.held=null;ui.inspect=false;ui.area=area;ui.page=0;if(area==='desk')view.look(0);
+ open('');ui.held=null;ui.area=area;
  if(area==='grid'){
    const tripped=s.tripped.indexOf(true);
    ui.linePage=Math.floor((s.fault==='breaker'?s.faultLine:tripped>=0?tripped:s.rigs[s.selected].line)/4);
  }
  if(area==='city')ui.city=Math.min(s.room+1,R.rooms.length-1);
- if(area==='delivery'){
-   const idx=s.orders.findIndex(o=>o.left<=0);
-   if(idx>0)ui.page=Math.floor(idx/ui.size);
- }
  rebuild();
 }
 function rebuild(){
- ui.size=view.perPage;
- ui.page=Math.max(0,Math.min(ui.page,Math.ceil(s.orders.length/ui.size)-1));
+ ui.parcels=ui.area==='delivery'?SiliconGuide.parcels(s,ui):null;
  $('hud').dataset.area=ui.area;
  view.build(s,ui);
  layout='';paint(true);
@@ -183,10 +178,9 @@ function visualTarget(){
    return R.services.filter(p=>p.cooling&&p.room<=s.room).at(-1).id;
  }
  if(ui.area!=='desk')return mark;
- if(ui.inspect&&!targetFor(mark)&&!s.bag.includes(mark))return 'desk';
  if(['shop','terminal'].includes(mark))return 'terminal';
- if(mark==='movePanel')return 'city';
- if(s.bag.includes(mark)&&!targetFor(mark))return ui.shelfPages>1?'shelf':'chassis';
+ if(['delivery','movePanel','grid','cooling'].includes(mark))return 'hall';
+ if(s.bag.includes(mark)&&!targetFor(mark)&&ui.shelfPages>1)return 'shelf';
  return mark;
 }
 function spots(){
@@ -195,8 +189,13 @@ function spots(){
    const el=document.createElement('button');
    el.dataset.spot=t.id;el.setAttribute('aria-label',t.text);
    if(physical(t))el.dataset.physical='1';
-   el.style.zIndex=t.id==='chassis'?0:t.id===mark?3:physical(t)||t.id==='power'?2:1;
-   if(t.id.startsWith('box'))el.innerHTML='<span class="caption">'+t.text+'</span>';
+   el.style.zIndex=t.id===mark?3:physical(t)||t.id==='power'?2:1;
+   if(t.id.startsWith('box')){
+     const opened=t.action==='collect';
+     el.classList.toggle('opened',opened);
+     el.setAttribute('aria-label',(opened?'Забрать · ':'Открыть · ')+t.text);
+     el.innerHTML='<span class="caption">'+t.text+'</span>';
+   }
    if(t.caption){
      const label=document.createElement('span');
      label.className='switch-label';label.textContent=t.caption;el.append(label);
@@ -227,15 +226,13 @@ function position(){
      line.style.rotate=Math.atan2(-dy,-dx)+'rad';
    }
  }
- const canTurn=ui.area==='desk'&&!ui.inspect&&!ui.held;
- $('left').hidden=!canTurn||view.focus< -3.42;
- $('right').hidden=!canTurn||view.focus>6.301;
+ $('left').hidden=$('right').hidden=ui.area!=='city';
  const id=visualTarget(),t=targetFor(id),arrow=$('point');
  if(ui.area==='city'){
    $('left').hidden=ui.city===0;$('right').hidden=ui.city===R.rooms.length-1;
    arrow.hidden=true;return;
  }
- const btn=id==='desk'?$('return'):id==='cooling'?$('meters').querySelector('[data-do=cooling]'):$('extra').querySelector('[data-do="'+id+'"]');
+ const btn=id==='hall'?$('return'):id==='cooling'?$('meters').querySelector('[data-do=cooling]'):$('extra').querySelector('[data-do="'+id+'"]');
  const rect=!t&&btn&&!btn.hidden&&btn.getBoundingClientRect();
  arrow.hidden=!(t||rect)||!!ui.panel||mark==='terminal'&&(s.training&&!s.fault||s.gen===R.models.length-1);
  if(ui.area==='hall'){
@@ -255,7 +252,7 @@ function position(){
    arrow.className='side';
  }else{
    arrow.className=drag?.near?'near':'';
-   const dy=t?(t.action==='inspect'?t.height*.18:t.height*.42):rect.height*.5;
+   const dy=t?t.height*.42:rect.height*.5;
    if(y-dy<margin+10){dir=180;y+=dy+margin+5}else y-=dy+3;
  }
  arrow.style.setProperty('--dir',dir+'deg');arrow.style.left=x+'px';arrow.style.top=y+'px';
@@ -283,15 +280,10 @@ function controls(){
  if(here){
    extra=mini('−','zoom','out','zoom')+mini('＋','zoom','in','zoom');
    if(s.rigs.length>1)extra+=mini('Машины','rig');
- }else if(a==='delivery'){
-   const arrived=s.orders.filter(o=>!o.left).length;
-   if(s.orders.length>ui.size)extra=mini('Ещё посылки ›','page');
-   if(s.door&&arrived)extra+=mini('Забрать всё · '+arrived,'collectAll');
  }
  else if(a==='grid'&&view.utilities.pages>1)extra=mini('Линии '+(ui.linePage+1)+' / '+view.utilities.pages+' ›','lines');
  else if(home){
    if(ui.shelfPages>1)extra=mini('Детали '+(ui.shelf+1)+' / '+ui.shelfPages,'shelf');
-   if(ui.inspect)extra+=mini('Отойти','desk');
  }
  if(mark==='repair'&&a!=='city')extra+=mini('К машине','repair');
  $('extra').classList.toggle('hall',here);$('extra').innerHTML=extra;
@@ -300,13 +292,10 @@ function controls(){
  const r=s.rigs[s.selected],kit=R.parts[r.id];
  const assembling=home&&r.blades<4;
  $('hud').classList.toggle('rack-assembly',assembling);
- $('partLabel').hidden=(!ui.inspect&&!assembling)||!!ui.held;
+ $('partLabel').hidden=!assembling||!!ui.held;
  if(assembling){
    const gain=R.spec(kit).tf/4;
    $('partLabel').textContent=r.blades+'/4 · '+(r.on?'Выключи для сборки':'Модуль за '+money(kit.bladePrice))+' · +'+fmt(gain)+' TF';
- }else if(ui.inspect){
-   const info=R.spec(r);
-   $('partLabel').textContent=rigName(r,s.selected)+' · '+fmt(info.tf)+' TF · '+fmt(info.watts)+' Вт'+(r.type!=='pc'?' · '+r.units+' GPU':'');
  }
 }
 function agenda(z){
@@ -344,13 +333,19 @@ function paint(force=false){
  agenda(z);
  $('balance').textContent=money(Math.floor(s.cash));$('income').textContent='+'+money(z.income)+'/с';
  const metrics=fmt(z.tf)+' TF|'+fmt(z.watts)+' Вт|'+Math.round(s.temp)+'°';
- if($('meters').dataset.metrics!==metrics){
-   $('meters').dataset.metrics=metrics;
-   $('meters').innerHTML=metrics.split('|').map((str,i)=>button(icon(['chip','grid','heat'][i])+str,['hall','grid','cooling'][i])).join('');
+ const desk=ui.area==='desk',keyMetrics=desk+'|'+metrics;
+ if($('meters').dataset.metrics!==keyMetrics){
+   $('meters').dataset.metrics=keyMetrics;
+   $('meters').innerHTML=metrics.split('|').map((str,i)=>{
+     const value=icon(['chip','grid','heat'][i])+str;
+     return desk?'<span>'+value+'</span>':button(value,['hall','grid','cooling'][i]);
+   }).join('');
  }
  $('meters').classList.toggle('hot',s.temp>30);
  let status='';
  if(s.fault||goal.alert)status=goal.text+' '+goal.value;
+ else if(ui.area==='delivery'&&s.orders.length)status=goal.text+' · '+(goal.value||'Осталось '+s.orders.length);
+ else if(ui.area==='desk'&&!ui.held&&(visualTarget()==='hall'||mark==='shop'||mark.startsWith('remove-')))status=goal.text;
  else if(ui.area==='grid')status='Электрощит · '+rigName(s.rigs[s.selected],s.selected);
  else if(ui.area==='cooling')status='Охлаждение · '+fmt(z.watts/1000,2)+' / '+fmt(z.cooling/1000,2)+' кВт';
  else if(s.deals.some(d=>d.failed||!d.left))status='Почта · есть результат';
@@ -366,7 +361,7 @@ function paint(force=false){
  $('status').classList.toggle('alert',!!goal.alert);$('status').hidden=!status;
  if($('status').dataset.value!==status){$('status').dataset.value=status;$('status').innerHTML=status}
  locationInfo();
- const key=[ui.area,mark,ui.held,ui.inspect,s.selected,s.room,s.rigs.length,s.orders.length,s.tripped.some(Boolean),s.temp>30,s.progress===1].join('|');
+ const key=[ui.area,mark,ui.held,s.selected,s.room,s.rigs.length,s.orders.length,s.tripped.some(Boolean),s.temp>30,s.progress===1].join('|');
  if(force||key!==layout){layout=key;controls();spots()}
  else position();
  showPanel(z);
@@ -375,7 +370,8 @@ function follow(){
  const t=targetFor(visualTarget());
  if(t&&physical(t)){toast(goal.text);return}
  if(t)action(t.action,t.arg,t);
- else if(mark==='repair'||mark==='desk'||mark==='page')action(mark);
+ else if(visualTarget()==='hall')action('hall');
+ else if(mark==='repair'||mark==='desk')action(mark);
 }
 function studioAction(key,arg){
  const C=R.career;
@@ -449,21 +445,15 @@ function action(key,arg,t){
  if(['desk','hall','delivery','grid','cooling'].includes(key)){
    play('tap');change(key);return;
  }
- if(key==='inspect'){
-   open('');ui.area='desk';ui.inspect=true;
-   play('pick');rebuild();return;
- }
  if(key==='mail'){open('terminal',2);return}
  if(key==='library'){open('terminal',1);return}
  if(key==='left'||key==='right'){
    const dir=key==='left'?-1:1;
    if(ui.area==='city')view.city.focus(Math.min(4,Math.max(0,ui.city+dir)));
-   else if(ui.area==='desk'&&!ui.inspect)view.turn(dir);
    else return;
    play('tap');return;
  }
  if(key==='zoom'){view.hall.zoom(arg==='in'?1.19:.84);view.refreshHall();play('tap');return}
- if(key==='page'){ui.page=(ui.page+1)%Math.ceil(s.orders.length/ui.size);play('tap');rebuild();return}
  if(key==='shelf'){ui.shelf=(ui.shelf+1)%ui.shelfPages;play('tap');rebuild();return}
  if(key==='lines'){ui.linePage=(ui.linePage+1)%view.utilities.pages;play('tap');rebuild();return}
  if(key==='repair'){
@@ -484,7 +474,7 @@ function action(key,arg,t){
  }
  const before=R.stats(s),oldRoom=s.room,oldFault=s.fault,oldMoney=s.cash;
  const packageCount=s.orders.length;
- const order=key==='collect'?s.orders[arg]?.id:null;
+ const order=key==='collect'?R.parts[s.orders[arg]?.id]:null;
  const err=R.act(s,key,arg);
  if(err&&key==='checkout'){
    animate($('panel').querySelector('.bl-total'),[{scale:1},{scale:1.1},{scale:1}],270);
@@ -518,14 +508,18 @@ function action(key,arg,t){
    cue='order';toast(label+' · '+s.orders.at(-1).left+' с');
    open('');
  }else if(key==='open'||key==='door')cue='box';
- else if(key==='collectAll'){
-   ui.area='desk';ui.inspect=false;ui.held=null;ui.shelf=0;cue='pick';
-   toast('Получено посылок · '+(packageCount-s.orders.length));
- }
  else if(key==='collect'){
-   ui.area='desk';ui.inspect=false;ui.held=null;cue='pick';
-   if(R.parts[order].slot!=='kit')ui.shelf=Math.floor(s.tray.indexOf(order)/4);
-   if(R.parts[order].count>1)toast('Доставлено · '+R.parts[order].count+' стойки');
+   cue='pick';
+   if(t)burst(t.x,t.y);
+   if(order.slot==='kit')ui.shelf=0;
+   else if(order.slot!=='cable')ui.shelf=Math.floor(s.tray.indexOf(order.id)/W.shelfSize);
+   if(!s.orders.length){
+     ui.area='desk';ui.held=null;
+     const next=guide(s,ui,z).target;
+     if(s.tray.includes(next))ui.shelf=Math.floor(s.tray.indexOf(next)/W.shelfSize);
+   }
+   if(s.orders.length)toast(order.name+(order.slot==='kit'?' · В зале':' · На складе'));
+   else $('toast').hidden=true;
  }else if(key==='train'){
    if(s.training){cue='train';P.event('training',{generation:s.gen+1})}
  }else if(key==='ship'){
@@ -543,7 +537,7 @@ function action(key,arg,t){
      change('hall');burst(innerWidth*.5,innerHeight*.48,true);toast(R.rooms[s.room].name+' · Подключи технику');
      P.event('moved',{room:s.room});
    }else toast('Бригада начала работу');
- }else if(key==='select'){open('');ui.held=null;ui.area='desk';ui.inspect=false;view.look(0)}
+ }else if(key==='select'){open('');ui.held=null;ui.area='desk'}
  else if(key==='sellRig'){open('shop',3)}
  else if(key==='service'){
    if(arg==='line')ui.linePage=Math.floor((s.lines.length-1)/4);
@@ -557,7 +551,7 @@ function action(key,arg,t){
  if(cue)play(cue);
  if(['remove','disconnect','select','sellRig','power','connect','move'].includes(key))ui.held=null;
  if(key==='buy'||key==='checkout'){
-   ui.inspect=false;ui.area='delivery';ui.page=Math.floor(packageCount/ui.size);
+   ui.area='delivery';
  }
  if(key==='fit'||key==='wire'||key==='power')P.event(key,{part:arg,rig:s.selected});
  save();rebuild();
@@ -579,8 +573,6 @@ function startDrag(t,x,y,pointer){
  drag={x,y,px:x,py:y,t,id:pointer,moved:false,dragging:true};
  play('pick');$('hint').hidden=true;
  rebuild();
- const slot=view.targets.find(v=>['fit','installBlade','wire'].includes(v.action));
- if(slot&&(slot.x<48||slot.x>innerWidth-48))view.look(0);
  view.moveHand(x,y,false);
 }
 function dragTo(x,y){
@@ -650,7 +642,6 @@ function input(){
    if(!drag.moved)return;
    if(ui.area==='hall'){view.hall.drag(e.clientX-px,e.clientY-py);view.refreshHall()}
    else if(ui.area==='city')view.city.drag(e.clientX-px,e.clientY-py);
-   else if(!ui.inspect)view.pan(e.clientX-px);
    drag.px=e.clientX;drag.py=e.clientY;
  });
  document.addEventListener('pointerup',e=>{
@@ -701,7 +692,7 @@ function input(){
    SFX.unlock();
    if(drag){if(e.code==='Escape')stopDrag();return}
    if(e.code==='Escape'){
-     if(ui.panel)action(['quote','editor'].includes(ui.panel)?'backStudio':'close');else if(ui.inspect)action('desk');else if(ui.area!=='hall')action('hall');else action('pause');
+     if(ui.panel)action(['quote','editor'].includes(ui.panel)?'backStudio':'close');else if(ui.area!=='hall')action('hall');else action('pause');
    }else if(ui.panel){
      if(e.code==='KeyE'||e.code==='KeyH'&&ui.area==='office')action('close');
    }else if(keys[e.code])action(keys[e.code]);
@@ -734,16 +725,18 @@ function loop(){
      open('');ui.area=s.fault==='lan'?'desk':'grid';
    }
    if(s.fault==='breaker')ui.linePage=Math.floor(s.faultLine/4);
-   if(s.fault==='lan'&&ui.area==='desk'){R.act(s,'select',s.faultRig);view.look(0)}
+   if(s.fault==='lan'&&ui.area==='desk'){R.act(s,'select',s.faultRig)}
    toast(s.fault==='lan'?'Отошёл синий кабель!':'Сработал автомат!');
    save();rebuild();
  }else if(!finished&&s.progress===1){
-   play('correct');save();paint();
+   play('correct');save();if(due)rebuild();else paint();
    if(ui.panel==='terminal'&&!ui.tab)open('exam');
  }else if(shutdown){toast('Перегрев! Техника отключена');play('alert');save();rebuild()}
  else if(due||building&&!s.buildLeft){
    if(due&&!drag?.dragging||building&&!s.buildLeft&&ui.area==='city')rebuild();
-   play('box');toast(due?'Посылка у ворот':'Этап строительства завершён');save();
+   play('box');
+   if(!due||ui.area!=='delivery')toast(due?'Посылка у ворот':'Этап строительства завершён');
+   save();
  }
  if(ui.panel==='exam'&&ui.answers<5&&clock-answersAt>.62){
    answersAt=clock;ui.answers++;

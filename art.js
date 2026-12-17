@@ -333,7 +333,18 @@ function tower(m,on,server=false){
 function component(m,p,installed=false){
  const {slot}=p;
  const accent=p.tf>=210?0xff53a3:p.tf>=110?0x92f842:p.tf>=40?0xc176ff:p.tf>=12?0xff7060:p.tf>=4?mint:gold;
- if(slot==='cpu'){
+ if(slot==='cable'){
+   const power=p.id==='powerCable',color=power?ink:blue;
+   for(let i=0;i<3;i++)m.hoop(0,.055,-i*.055,.354-i*.047,.041,color,24,H);
+   for(const side of [-1,1]){
+     curve(m,[[side*.34,.13,0],[side*.438,.025,0],[side*.45,-.209,-.05]],.039,color);
+     shell(m,side*.45,-.268,-.052,.155,.195,.153,.02,color);
+     m.box(side*.45,-.238,-.135,.133,.047,.018,power?gold:mint);
+     if(power)for(const pin of [-1,1])m.box(side*.45+pin*.041,-.41,-.052,.031,.097,.031,silver);
+     else m.box(side*.45,-.412,-.052,.115,.103,.113,white);
+   }
+   m.box(0,.347,-.068,.134,.218,.2,power?gold:white);
+ }else if(slot==='cpu'){
    const rim=[gold,0x52b3ff,mint,0xff8051,0xba84ff,0xff729f,0x52eeed][p.tier-1];
    shell(m,0,0,0,.69,.67,.083,.032,0x187463);
    shell(m,0,0,-.053,.591,.57,.042,.057,rim);
