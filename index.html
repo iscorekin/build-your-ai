@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,height=device-height,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#14263a">
+<title>Собери ИИ!</title>
+<link rel="icon" href="chip.svg">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="shop.css">
+<link rel="stylesheet" href="studio.css">
+</head>
+<body>
+<canvas id="scene" aria-label="Мастерская"></canvas>
+<main id="hud" hidden>
+  <div id="spots"></div>
+  <div id="money"><i data-icon="cash"></i><strong id="balance"></strong><small id="income"></small></div>
+  <div id="meters"></div>
+  <div id="point" hidden></div>
+  <div id="status" hidden></div>
+  <button id="agenda" hidden></button>
+  <button class="turn" id="left" data-do="left" aria-label="Посмотреть влево">‹</button>
+  <button class="turn" id="right" data-do="right" aria-label="Посмотреть вправо">›</button>
+  <button id="return" data-do="hall" hidden></button>
+  <aside><button id="sound" data-do="sound" aria-label="Звук"></button><button data-do="pause" aria-label="Пауза" data-icon="pause"></button></aside>
+  <div id="extra"></div>
+  <div id="location" hidden></div>
+  <div id="partLabel" hidden></div>
+  <div id="hint" hidden></div>
+</main>
+<div id="veil" hidden><section id="panel" role="dialog" aria-modal="true" aria-labelledby="title" tabindex="-1"></section></div>
+<div id="fx"></div>
+<div id="toast" role="status" hidden></div>
+<div id="rotate" hidden><div>↻</div><strong>Поверни телефон</strong><span>Для игры нужен горизонтальный экран</span></div>
+<div id="boot"><img alt="" src="chip.svg"><strong>Собери ИИ!</strong><small>Готовим мастерскую…</small></div>
+<script src="vendor/babylon.js"></script>
+<script src="platform.js"></script>
+<script src="sound.js"></script>
+<script src="geometry.js"></script>
+<script src="art.js"></script>
+<script src="career.js"></script>
+<script src="rules.js"></script>
+<script src="hall.js"></script>
+<script src="stations.js"></script>
+<script src="delivery.js"></script>
+<script src="city.js"></script>
+<script src="utilities.js"></script>
+<script src="view.js"></script>
+<script src="icons.js"></script>
+<script src="guide.js"></script>
+<script src="shop.js"></script>
+<script src="panels.js"></script>
+<script src="game.js"></script>
+</body></html>

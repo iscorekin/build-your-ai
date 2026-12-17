@@ -1,0 +1,67 @@
+#panel:is(.terminal,.editor,.quote){width:min(94vw,690px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#panel:is(.terminal,.editor,.quote) article{scrollbar-gutter:stable}
+#panel .studio,#panel .editor-grid{display:grid;grid-template-columns:1.18fr 1fr;align-items:start;gap:18px}
+#panel .studio>div,#panel .row>div{min-width:0}
+#panel .studio .row{padding:4px 0 10px;flex-wrap:wrap}
+#panel .studio .row>div{flex:1 0 110px}
+#panel .studio .row+.row{padding-top:10px}
+#panel .studio p{font-size:.9em}
+#panel.terminal .row b,#panel .model-picker b{overflow-wrap:anywhere}
+#panel .screen h3{gap:4px}
+#panel .screen h3 b{margin-left:auto}
+#panel .screen b{color:#55ffcc}
+#panel .row.failed{background:#ffd8c8;border-left:5px solid #d34721;padding-left:9px}
+#panel .row.future{opacity:.76}
+#panel .row em{font-style:normal;color:#006e70}
+#panel .row small{overflow-wrap:normal}
+#panel .reward{background:#acefde;font-size:.94em}
+#panel .switches{display:flex;gap:7px;margin-top:8px}
+#panel .switches button{flex:1;padding:6px;min-height:41px}
+#panel .editor-grid label{display:block}
+#modelName{font:500 16px Rubik,Arial,sans-serif;display:block;color:var(--ink);background:white;border:2px solid #617987;border-radius:9px;margin-top:6px;width:100%;padding:9px;user-select:text;-webkit-user-select:text;touch-action:manipulation}
+#modelName:focus{outline:3px solid #ffbd32}
+#panel .model-picker{display:flex;gap:6px;align-items:center;margin-top:10px}
+#panel .model-picker button{font-size:22px;padding:0;width:40px;flex:none}
+#panel .model-picker b{flex:1;text-align:center}
+#panel .muted{color:#465669;font-weight:500;font-size:.92em;text-align:center;margin-top:9px}
+#panel .forecast{background:#baeedd;border-radius:10px;padding:13px;line-height:1.44;color:#124443;margin-bottom:11px}
+#panel .unsafe{background:#ffd4c1;color:#7a211a}
+#panel .steps{display:flex;gap:3px}
+#panel .steps i{font-style:normal;border-radius:4px;background:#d3d6ce;color:#425466;min-width:26px;text-align:center;line-height:1.55}
+#panel .steps i.lit{background:#126958;color:#9dffec}
+.load{font-size:.85em;display:flex;gap:5px 14px;flex-wrap:wrap;margin:11px 0 2px}
+.load>div{width:100%;display:flex;height:12px;border-radius:5px;background:#274058;overflow:hidden;border:1px solid #163143}
+.load span{display:flex;align-items:center;gap:.35em}
+.load span i{border-radius:50%;width:.76em;height:.76em;border:1px solid #20394573}
+.load .wire0{background:#2cd29e}
+.load .wire1{background:#ffb931}
+.load .wire2{background:#b38bff}
+.load .wire3{background:#3bbef4}
+.load .wire4{background:#92a6ba}
+#panel.result .task-link{grid-column:1/-1;font-size:.86em}
+#agenda{position:absolute;left:var(--l);bottom:var(--b);max-width:min(52vw,410px);display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:.66em 1em;background:#152a42f5;color:#fff8dc;border:2px solid #ffca39;box-shadow:0 3px #091e35;border-radius:12px;font-size:clamp(12px,1.95vh,18px);font-weight:700}
+#agenda::before{content:'▸';margin-right:.5em;color:#ffcb37}
+#panel:is(.result,.exam,.computer) :is(h3,.os-info){overflow-wrap:anywhere}
+@media(max-height:440px){
+ #panel:is(.terminal,.editor,.quote) header{padding:3px 10px}
+ #panel.terminal .tabs{padding:1px 7px}
+ #panel .studio,#panel .editor-grid{gap:12px}
+ #panel .studio p{margin:6px 0}
+ #panel .studio .wide,#panel .editor-grid .wide{padding:6px;margin-top:7px}
+ #panel .studio .row{padding:3px 0 7px}
+ #panel .editor-grid h4{margin-top:9px}
+ #panel .switches{margin-top:5px}
+ #panel .editor-grid .switches button{min-height:36px}
+ #panel .forecast{padding:9px}
+ #panel.terminal .row{padding:7px 4px}
+ #panel.terminal .row.lit{padding:9px}
+ #panel .studio .feed{margin-top:6px;padding-top:5px}
+ #panel .model-picker{margin-top:6px}
+ #panel.terminal .row button{padding:6px 8px}
+}
+@media(max-width:510px){
+ #panel .studio,#panel .editor-grid{display:block}
+ #panel .studio>div+div,#panel .editor-grid>div+div{margin-top:14px}
+ #panel.terminal .tabs button{font-size:11px}
+ #panel.terminal .row{flex-wrap:wrap}
+}

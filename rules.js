@@ -1,0 +1,764 @@
+// Shared simulation. Time is measured in seconds and rates in dollars per second.
+// Keep IDs stable: inventories, deliveries and fitted hardware reference them directly.
+(() => {
+'use strict';
+const slots=['cpu','cooler','ssd','psu','ram','gpu'];
+const first=['cpu','cooler','ssd','psu300','ram8','gpu1'];
+const missingPart=['процессор','кулер','накопитель','блок питания','память','видеокарту'];
+const owns=(dict,key)=>typeof key==='string'&&Object.prototype.hasOwnProperty.call(dict,key);
+const parts={};
+function part(id,name,slot,price,extra={}) {
+  parts[id]={id,name,slot,price,room:0,gen:-1,tf:0,watts:0,need:0,ram:0,psu:0,...extra};
+}
+for(const [tier,price,watts,boost,gen] of [
+  [1,40,65,1,-1],[2,155,70,1.25,0],[3,450,85,1.5,1],[4,1250,95,1.75,2],
+  [5,3700,110,2,3],[6,10800,130,2.5,4],[7,32000,150,3,5]
+]) part(tier===1?'cpu':'cpu'+tier,'Процессор К'+tier,'cpu',price,{tier,watts,boost,gen});
+part('cooler','Кулер 300','cooler',20,{air:300,watts:15});
+part('cooler2','Кулер 800','cooler',85,{air:800,watts:15,gen:1});
+part('ssd','SSD 250 ГБ','ssd',30,{watts:15});
+for (const [psu,price,gen] of [[300,40,-1],[550,105,1],[850,210,2]]) {
+  part('psu'+psu,'Блок '+psu+' Вт','psu',price,{psu,gen});
+}
+for (const [ram,price,gen] of [
+  [8,25,-1],[12,40,0],[16,60,1],[24,95,1],[32,140,2],[48,215,2],
+  [64,320,3],[96,550,3],[128,900,4],[192,1500,4],[256,2600,5]
+]) {
+  part('ram'+ram,'Память '+ram+' ГБ','ram',price,{ram,watts:5,gen});
+}
+for (const [tf,price,watts,need,gen] of [
+  [1,50,80,4,-1],[2,85,105,8,-1],[4,120,150,8,-1],[8,340,175,12,0],
+  [12,600,250,16,1],[18,950,270,24,1],[24,1450,295,24,1],
+  [40,2500,450,32,2],[64,4800,380,48,2],[82,6500,420,64,3],
+  [110,9000,300,40,3],[160,15200,390,96,3],[210,22500,430,128,4],
+  [260,31500,510,192,4],[320,44000,600,256,5]
+]) part('gpu'+tf,'Вектор '+tf,'gpu',price,{tf,watts,need,gen});
+
+const full=(tf,ram,psu,cooler='cooler2')=>({
+  cpu:'cpu',cooler,ssd:'ssd',psu:'psu'+psu,ram:'ram'+ram,gpu:'gpu'+tf
+});
+function kit(id,name,type,price,gen,room,units,components,count=1) {
+  part(id,name,'kit',price,{type,gen,room,units,parts:components,count});
+}
+kit('case','Пустой корпус','pc',80,0,0,1,{});
+// Retain identifiers for previously paid orders and installed machines only.
+kit('pc4','ПК Вектор 4','pc',355,0,0,1,full(4,8,300,'cooler'));
+kit('pc40','ПК Вектор 40','pc',3100,2,0,1,full(40,32,850));
+parts.pc4.legacy=parts.pc40.legacy=true;
+kit('frame','Рама ×6','frame',56000,3,1,6,full(110,64,550));
+for (const [type,name,tf,watts,need,price,gen,room,units] of [
+  ['rack','Стойка',400,500,96,540000,4,2,16],
+  ['liquid','Гидростойка',1600,700,128,4200000,6,3,32],
+  ['liquid','Гидростойка',3200,700,128,136000000,7,4,32],
+  ['liquid','Гидростойка',6400,700,256,1540000000,8,4,32]
+]) {
+  // Each matched blade supplies one quarter of a rack's GPUs, RAM and PSU.
+  part('gpu'+tf,'Вектор '+tf,'gpu',0,{tf,watts,need,gen,room,internal:true});
+  const chassis={gpu:'gpu'+tf};
+  kit('chassis'+tf,(type==='rack'?'Шасси ':'Гидрошасси ')+tf,type,price/5,gen,room,units,chassis);
+  parts['chassis'+tf].bladePrice=price*3/20;
+  for (const count of [1,4]) {
+    kit('rack'+tf+(count===1?'':'x4'),(count===1?name:'Ряд ×4')+' '+tf,type,
+      count*price,gen,room,units,chassis,count);
+  }
+}
+const rooms=[
+  ['Гараж',0,-1,4,2,1800,900,1000],
+  ['Лофт',25000,2,10,4,3600,3500,4000],
+  ['Серверная',750000,4,20,6,24000,28000,22000],
+  ['Дата-центр',200000000,6,60,12,120000,360000,120000],
+  ['Пустыня',10000000000,7,120,16,240000,840000,240000]
+].map(([name,price,gen,limit,n,watts,cooling,vent])=>({
+  name,price,gen,limit,lines:Array(n).fill(watts),cooling,vent
+}));
+const models=[
+  ['Подсказка',2.5,6,10,0],
+  ['Собеседник',5,30,48,0],
+  ['Репетитор',10,120,72,0],
+  ['Программист',16,500,900,0],
+  ['Аналитик',22,2500,10000,1],
+  ['Помощник',28,25000,96000,2],
+  ['Учёный',40,150000,720000,2],
+  ['Создатель',56,3200000,4000000,3],
+  ['Коллектив',70,16000000,36000000,4],
+  ['Сверхразум',90,30000000,95000000,4]
+].map(([name,rate,cap,work,room])=>({name,rate,cap,work,room}));
+const phases=[
+  ['Проект и участок',rooms[4].price,10],['Фундамент',1000000000,12],
+  ['Каркас',1500000000,12],['Стены и крыша',2000000000,15],
+  ['Подстанция',2500000000,15],['Оптоволокно',1500000000,12],
+  ['Серверный зал',3000000000,20]
+].map(([name,price,seconds])=>({name,price,seconds}));
+const services=[
+  {id:'line',name:'Электрик',description:'Добавит ещё одну линию питания',price:2500},
+  {id:'fan',name:'Вентилятор',description:'Охлаждает помещение на 1 кВт',price:250,cooling:1000,room:0},
+  {id:'ac',name:'Кондиционер',description:'Охлаждает помещение на 6 кВт',price:2400,cooling:6000,room:1},
+  {id:'vent',name:'Вентиляция',description:'Охлаждает помещение на 30 кВт',price:180000,cooling:30000,room:2},
+  {id:'water',name:'Чиллер',description:'Охлаждает помещение на 300 кВт',price:8000000,cooling:300000,room:3}
+];
+const jobs=[
+  ['Сортировка писем',8,15,1800,2],
+  ['Перевод статей',36,25,18000,3],
+  ['Расшифровка эфира',500,30,450000,4],
+  ['Карты рельефа',5000,40,7200000,5],
+  ['Прогноз погоды',50000,50,110000000,6],
+  ['Каталог звёзд',550000,60,1920000000,7]
+].map(([name,tf,seconds,price,gen])=>({name,tf,seconds,price,gen}));
+const factors={C:0.9,B:1,A:1.1,S:1.2};
+const career=(typeof window==='undefined'?require('./career.js'):window.createCareer)(models);
+function machine(id,line=0) {
+  const kit=parts[id];
+  const rig={id,type:kit.type,units:kit.units,parts:{...kit.parts},started:false,
+    wires:Array(kit.type==='liquid'?6:4).fill(false),on:false,line};
+  if(kit.bladePrice) setBlades(rig,0);
+  return rig;
+}
+function setBlades(r,count) {
+  r.blades=count;
+  r.units=parts[r.id].units*count/4;
+}
+function newGame() {
+  return {
+    version:1,cash:150,room:0,rigs:[machine('case')],selected:0,
+    bag:first.slice(0,4),tray:first.slice(0,4),useTray:false,
+    cart:[],orders:first.slice(4).map(id=>({id,left:0,open:false})),
+    door:false,temp:22,lines:[...rooms[0].lines],tripped:[false,false],
+    gen:-1,progress:0,training:false,fault:null,faultRig:0,faultLine:0,deadline:0,
+    repaired:null,examGrade:null,grades:[],sound:true,coolers:0,extraCooling:0,
+    jobs:[],connected:[],build:0,buildLeft:0,...career.state()
+  };
+}
+// The inventory holds quantities. Each stack keeps a physical slot until its
+// last copy leaves the bench. Never let a hint, a drag or a gap reorder it.
+function arrangeBench(s,previous=s.tray) {
+  const pending=new Set(s.bag);
+  const tray=previous.slice(0,Object.keys(parts).length).map(id=>pending.delete(id)?id:null);
+  for(const id of pending) {
+    const free=tray.indexOf(null);
+    tray[free<0?tray.length:free]=id;
+  }
+  while(tray.length&&!tray.at(-1))tray.pop();
+  s.tray=tray;
+  // The loose CPU and RAM share a spot and a full-size GPU spans two.
+  // Once the pull-out tray is needed, leave it out until the bench clears.
+  const zones=tray.filter(Boolean).map(id=>parts[id].slot==='ram'?'cpu':parts[id].slot);
+  s.useTray=!!tray.length&&(s.useTray||tray.length>4||new Set(zones).size<zones.length||
+    (zones.includes('gpu')&&zones.length>1));
+}
+function spec(rig) {
+  const p=rig.parts, gpu=parts[p.gpu], n=rig.units??1;
+  if(rig.type==='rack'||rig.type==='liquid') {
+    const watts=gpu.watts*n+200*(n/16), need=gpu.need*n;
+    const error=n?'':'Установи серверный модуль';
+    return {tf:gpu.tf*n,watts,need,ram:Math.max(128,gpu.need)*n,psu:n*850,warning:error,error};
+  }
+  const watts=(gpu?.watts||0)*n+slots.reduce((a,k)=>a+(k==='gpu'?0:parts[p[k]]?.watts||0),0);
+  const ram=(parts[p.ram]?.ram||0)*n, need=(gpu?.need||0)*n, psu=(parts[p.psu]?.psu||0)*n;
+  const missing=slots.findIndex(k=>!p[k]);
+  const error=missing>=0?'Установи '+missingPart[missing]:
+    watts>psu?'Нужен блок питания от '+watts+' Вт':'';
+  const hot=rig.type==='pc'&&watts>(parts[p.cooler]?.air||0);
+  let tf=(gpu?.tf||0)*n*(parts[p.cpu]?.boost||1),warning='';
+  if(ram<need) {tf/=2; warning='Нужно '+need+' ГБ памяти';}
+  if(hot) {tf/=2; warning+=(warning?' и кулер':'Нужен кулер')+' на '+watts+' Вт';}
+  if(warning) warning+=' · скорость ÷'+((ram<need&&hot)?4:2);
+  return {tf:error?0:tf,watts,ram,need,psu,warning:error||warning,error};
+}
+function stats(s,offline=false) {
+  let tf=0,watts=0,nodes=0;
+  const loads=s.lines.map(()=>0);
+  for(const r of s.rigs) {
+    if(!r.on||s.tripped[r.line]) continue;
+    const p=spec(r);
+    loads[r.line]+=p.watts;
+    watts+=p.watts;
+    if(r.wires.every(Boolean)){
+      tf+=p.tf;
+      if(r.type==='pc'&&!p.warning&&parts[r.parts.cpu]?.tier>=4&&p.ram>=64&&parts[r.parts.gpu]?.tf>=110)nodes++;
+    }
+  }
+  const room=rooms[s.room],cooling=room.cooling+s.extraCooling+(s.door?room.vent:0);
+  const target=22+Math.min(1,watts/cooling)*8+Math.max(0,watts/cooling-1)*30;
+  if(s.temp>30) tf/=2;
+  const next=models[s.gen+1],active=s.training&&!s.fault&&s.progress<1&&next;
+  const model=models[s.gen];
+  const work=s.deals.map(d=>offline||d.failed||!d.left?null:career.forecast(s,d,d.model,tf));
+  const contractTF=work.reduce((sum,q)=>sum+(q?.load||0),0);
+  const available=tf-contractTF;
+  let rented=available*[0,0,.25,.5][s.rent];
+  const free=available-rented;
+  const serving=model?Math.min(model.cap,free*(active?(s.gen<1?0:0.5):1)):0;
+  const trainingTF=active?free-serving:0;
+  // Research batches scale sublinearly as more nodes share the same dataset.
+  const compute=s.gen<9?trainingTF:Math.sqrt(3e6*trainingTF);
+  const rate=active?compute/next.work*(1+(s.gen>=9?Math.min(nodes,4)*.05+s.labs[0]*.1:0)):0;
+  const boost=offline?0:s.boostLeft,data=offline?0:s.dataLeft;
+  const speed=rate*(boost?2:1)*(data?1.5:1)*(offline&&s.gen>=9?.25:1);
+  let eta=s.progress>=1?0:speed?(1-s.progress)/speed:Infinity;
+  if(speed&&!offline&&(boost||data)){
+    // The ETA includes both expiring buffs, even if their windows overlap.
+    let remaining=(1-s.progress)/rate,elapsed=0;
+    for(const end of [Math.min(boost,data),Math.max(boost,data),Infinity]){
+      const extra=(elapsed<boost?2:1)*(elapsed<data?1.5:1);
+      if(remaining<=(end-elapsed)*extra){eta=elapsed+remaining/extra;break}
+      remaining-=(end-elapsed)*extra;
+      elapsed=end;
+    }
+  }
+  const servingIncome=model?serving*model.rate*factors[s.grades[s.gen]]*(1+s.stars.length*.01+s.labs[1]*.08):0;
+  let spare=free-serving-trainingTF;
+  const activeJobs=s.jobs.map(job=>{
+    if(job.left<=0||spare<jobs[job.id].tf) return false;
+    spare-=jobs[job.id].tf;
+    return true;
+  });
+  if(s.rent){rented+=spare;spare=0}
+  const rentIncome=rented*career.rentRate(s);
+  const income=offline?servingIncome*awayFactor+rentIncome*.12:servingIncome+rentIncome;
+  return {tf,watts,income,speed,eta,work,contractTF,nodes,rented,rentIncome,servingIncome,
+    loads,cooling,serving,trainingTF,target,spare,activeJobs};
+}
+function grade(s) {
+  // The terminal's answer sequence and the final reward must always agree,
+  // even if hardware is changed or cools down before the player watches it.
+  if(s.examGrade) return s.examGrade;
+  // An unhurried repair always passes. A fast repair and healthy hardware earn S.
+  let hits=5;
+  if(s.repaired===false) hits--;
+  if(s.temp>30) hits--;
+  if(s.rigs.some(r=>r.on&&spec(r).warning)) hits--;
+  return ['C','B','A','S'][hits-2];
+}
+function sellPrice(item) {
+  if(typeof item==='string') return Math.floor((parts[item]?.price||0)*.75);
+  if(item.type!=='pc'){
+    const kit=parts[item.id];
+    const invested=kit.price/kit.count+(kit.bladePrice||0)*(item.blades||0);
+    return Math.floor(invested*.75);
+  }
+  return sellPrice('case')+Object.values(item.parts).reduce((total,id)=>total+sellPrice(id),0);
+}
+// Preserve at least one complete build even if the player spends every last dollar.
+function hasFallback(s,exclude) {
+  const ids=s.bag.slice();
+  if(exclude) ids.splice(ids.indexOf(exclude),1);
+  for(const r of s.rigs) if(r.type==='pc') ids.push(...Object.values(r.parts));
+  ids.push(...s.orders.map(o=>o.id));
+  const bySlot=slot=>ids.filter(id=>parts[id].slot===slot);
+  if(!slots.every(k=>bySlot(k).length)) return false;
+  return Math.max(...bySlot('psu').map(id=>parts[id].psu))>=35+
+    Math.min(...bySlot('cpu').map(id=>parts[id].watts))+
+    Math.min(...bySlot('gpu').map(id=>parts[id].watts));
+}
+function locked(s,item) {
+  if(!item||item.internal||item.legacy) return 'Недоступно';
+  if(s.gen<item.gen) return 'Выпусти модель «'+models[item.gen].name+'»';
+  if(s.room<item.room) return 'Нужно помещение «'+rooms[item.room].name+'»';
+  return '';
+}
+function gate(s,item) {
+  return locked(s,item)||(s.cash<item.price?'Не хватает денег':'');
+}
+const deliverySeconds=part=>part.slot==='kit'?5:3;
+const capacity=s=>s.rigs.length+s.orders.reduce((a,o)=>a+(parts[o.id].count||0),0);
+function pcRecipe(s) {
+  const r=s.rigs[s.selected];
+  return r.type==='pc'&&!spec(r).error?['case',...slots.map(k=>r.parts[k])]:[];
+}
+// A cart is a list of IDs only. Money and floor space change at checkout.
+function cartSummary(s) {
+  let total=0,seats=0,seconds=0,problem='';
+  const quantities=new Map();
+  for(const id of s.cart) {
+    const item=owns(parts,id)&&parts[id];
+    const error=locked(s,item);
+    if(error){problem=error;break;}
+    quantities.set(id,(quantities.get(id)||0)+1);
+    total+=item.price;
+    seats+=item.count||0;
+    seconds=Math.max(seconds,deliverySeconds(item));
+  }
+  const free=rooms[s.room].limit-capacity(s);
+  if(!problem)problem=!s.cart.length?'Корзина пуста':seats>free?'Нет места для техники':
+    total>s.cash?'Не хватает денег':'';
+  return {total,seats,free,seconds,quantities,problem};
+}
+const canReconnect=(s,r)=>(r.type==='pc'||r.blades!==undefined)?r.started:s.connected.includes(r.type);
+function reason(s,action,arg) {
+  const r=s.rigs[s.selected], part=owns(parts,arg)?parts[arg]:null;
+  const order=Number.isInteger(arg)&&s.orders[arg],line=Number.isInteger(arg)&&s.lines[arg];
+  switch(action) {
+    case 'installBlade': {
+      const price=parts[r.id].bladePrice;
+      if(!price) return 'Нужно шасси для ручной сборки';
+      if(r.blades===4) return 'Все модули установлены';
+      if(r.on) return 'Сначала выключи стойку';
+      return s.cash<price?'Не хватает денег на модуль':'';
+    }
+    case 'fit':
+      if(!part||!s.bag.includes(arg)) return 'Сначала возьми деталь';
+      if(r.type!=='pc') return 'Детали меняются только в ПК';
+      if(part.slot==='cooler'&&!r.parts.cpu) return 'Сначала установи процессор';
+      if(part.slot==='cpu'&&r.parts.cooler) return 'Сначала сними кулер';
+      return r.parts[part.slot]===arg?'Уже установлено':'';
+    case 'remove':
+      if(r.type!=='pc') return 'Это готовый комплект';
+      if(!slots.includes(arg)||!r.parts[arg]) return 'Слот пуст';
+      return arg==='cpu'&&r.parts.cooler?'Сначала сними кулер':'';
+    case 'wire':
+      if(r.blades===0) return 'Сначала установи модуль';
+      return Number.isInteger(arg)&&arg>=0&&arg<r.wires.length?'':'Нет разъёма';
+    case 'power':
+      if(r.on) return '';
+      if(s.tripped[r.line]) return 'Включи автомат линии '+(r.line+1);
+      if(s.temp>=45) return 'Открой ворота или добавь охлаждение';
+      if(spec(r).error) return spec(r).error;
+      if(!r.wires[0]||!r.wires[1]) return 'Подключи питание';
+      if(!r.wires[2]||!r.wires[3]) return 'Подключи сеть';
+      return r.wires.every(Boolean)?'':'Подключи водяное охлаждение';
+    case 'door':return '';
+    case 'open':
+    case 'collect':
+      if(!order||order.left>0) return 'Дождись доставки';
+      if(!s.door) return 'Открой ворота';
+      if(action==='open') return order.open?'Коробка уже открыта':'';
+      return !order.open?'Открой коробку':'';
+    case 'buy':
+      return gate(s,part)||(part.slot==='kit'&&capacity(s)+part.count>rooms[s.room].limit?'Нет места для техники':'');
+    case 'cartAdd':
+      return locked(s,part)||(part.count&&part.count+cartSummary(s).seats+capacity(s)>rooms[s.room].limit?'Нет места для техники':'');
+    case 'cartPC': {
+      const ids=pcRecipe(s);
+      if(!ids.length)return 'Сначала собери ПК';
+      for(const id of ids){
+        const error=reason(s,'cartAdd',id);
+        if(error)return error;
+      }
+      return '';
+    }
+    case 'cartLess':
+    case 'cartRemove':
+      return s.cart.includes(arg)?'':'Товара нет в корзине';
+    case 'checkout':return cartSummary(s).problem;
+    case 'collectAll':
+      if(!s.door)return 'Открой ворота';
+      return s.orders.some(o=>!o.left)?'':'Дождись доставки';
+    case 'sell':
+      if(!s.bag.includes(arg)) return 'Этой детали нет на столе';
+      return hasFallback(s,arg)?'':'Оставь комплект для одного ПК';
+    case 'train': {
+      if(s.training) return '';
+      const next=models[s.gen+1];
+      if(!next) return 'Все поколения выпущены';
+      if(s.progress>=1) return 'Выпусти готовую модель';
+      if(s.fault) return 'Сначала устрани сбой';
+      if(next.room>s.room) return 'Нужно помещение «'+rooms[next.room].name+'»';
+      return stats(s).tf>0?'':'Включи и подключи ПК';
+    }
+    case 'ship':return models[s.gen+1]&&s.progress>=1&&!s.fault?'':'Обучение ещё идёт';
+    case 'select':return Number.isInteger(arg)&&s.rigs[arg]?'':'Нет такой машины';
+    case 'line':return line?'':'Нет такой линии';
+    case 'reset': {
+      if(!line) return 'Нет такой линии';
+      if(!s.tripped[arg]) return 'Автомат включён';
+      const load=s.rigs.reduce((a,m)=>a+(m.line===arg&&m.on?spec(m).watts:0),0);
+      return load>line?'Отключи часть машин от линии':'';
+    }
+    case 'disconnect':return '';
+    case 'connect':
+      if(!s.connected.length) return 'Сначала включи ПК вручную';
+      if(s.fault) return 'Сначала устрани сбой';
+      if(s.temp>=45) return 'Охлади помещение';
+      return s.rigs.some(m=>canReconnect(s,m)&&!spec(m).error&&
+        (!m.on||!m.wires.every(Boolean)||s.tripped[m.line]))?'':'Нет готовых машин для подключения';
+    case 'sellRig':
+      if(!Number.isInteger(arg)||!s.rigs[arg]||!arg) return 'Первый ПК остаётся у тебя';
+      if(s.rigs[arg].on||s.rigs[arg].wires.some(Boolean)) return 'Сначала отсоедини провода';
+      if(s.fault&&arg===s.faultRig) return 'Сначала устрани сбой';
+      if(s.rigs[arg].type==='pc'&&!hasFallback({...s,rigs:s.rigs.filter((_,i)=>i!==arg)}))
+        return 'Оставь комплект для одного ПК';
+      return '';
+    case 'service': {
+      const service=services.find(x=>x.id===arg);
+      if(!service) return 'Услуга недоступна';
+      if(arg==='line'&&s.lines.length>=rooms[s.room].limit) return 'Линий уже достаточно';
+      return gate(s,service);
+    }
+    case 'accept': {
+      const job=Number.isInteger(arg)&&jobs[arg];
+      if(!job||s.gen<job.gen) return 'Заказ пока закрыт';
+      if(s.jobs.length+s.deals.length>=2) return 'Заняты оба места';
+      return stats(s).spare<job.tf?'Не хватает свободных TF':'';
+    }
+    case 'claim':
+    case 'cancel':
+      if(!Number.isInteger(arg)||!s.jobs[arg]) return 'Нет такого заказа';
+      if(action==='claim'&&s.jobs[arg].left>0) return 'Работа ещё идёт';
+      return '';
+    case 'move': {
+      const room=rooms[s.room+1];
+      if(!room) return 'Это последний зал';
+      if(s.fault) return 'Сначала устрани сбой';
+      if(s.buildLeft>0) return 'Строительство идёт';
+      const price=s.room===3?(phases[s.build]?.price||0):room.price;
+      return gate(s,{gen:room.gen,price});
+    }
+    default:return career.reason(s,action,arg,stats(s).tf);
+  }
+}
+function tryConnect(s) {
+  const {loads}=stats(s);
+  let count=0;
+  for(const m of s.rigs) {
+    if(!canReconnect(s,m)||spec(m).error) continue;
+    const running=m.on&&!s.tripped[m.line];
+    if(running&&m.wires.every(Boolean)) continue;
+    const w=spec(m).watts;
+    if(running) loads[m.line]-=w;
+    const line=loads.findIndex((v,i)=>!s.tripped[i]&&v+w<=s.lines[i]);
+    if(line<0) continue;
+    loads[line]+=w;
+    m.line=line;
+    m.wires.fill(true);
+    m.on=true;
+    count++;
+  }
+  return count;
+}
+function powerCheck(s,r) {
+  if(stats(s).loads[r.line]>s.lines[r.line]) s.tripped[r.line]=true;
+  if(r.on&&!s.tripped[r.line]){
+    r.started=true;
+    if(!s.connected.includes(r.type))s.connected.push(r.type);
+  }
+}
+function fix(s) {
+  s.repaired=s.deadline>0;
+  s.deadline=0;
+  s.fault=null;
+}
+function receive(s,orders) {
+  const firstRig=s.rigs.length;
+  for(const {id} of orders) {
+    const item=parts[id];
+    if(item.slot!=='kit') {
+      s.bag.push(id);
+      continue;
+    }
+    const {loads}=stats(s);
+    const line=loads.findIndex((n,i)=>!s.tripped[i]&&n+spec(item).watts<=s.lines[i]);
+    for(let i=0;i<item.count;i++) s.rigs.push(machine(id,Math.max(0,line)));
+  }
+  if(s.rigs.length>firstRig)s.selected=firstRig;
+  arrangeBench(s);
+}
+function act(s,action,arg) {
+  const problem=reason(s,action,arg);
+  if(problem) return problem;
+  const r=s.rigs[s.selected];
+  switch(action) {
+    case 'installBlade':
+      s.cash-=parts[r.id].bladePrice;
+      setBlades(r,r.blades+1);
+      break;
+    case 'fit':
+    case 'remove': {
+      const key=action==='fit'?parts[arg].slot:arg;
+      r.on=false;
+      if(r.parts[key]) s.bag.push(r.parts[key]);
+      if(action==='fit') r.parts[key]=s.bag.splice(s.bag.indexOf(arg),1)[0];
+      else delete r.parts[key];
+      arrangeBench(s);
+      break;
+    }
+    case 'wire':
+      r.wires[arg]=!r.wires[arg];
+      if(!r.wires[arg]&&arg!==2&&arg!==3) r.on=false;
+      if(s.fault==='lan'&&s.selected===s.faultRig&&arg===2&&r.wires[arg]) fix(s);
+      break;
+    case 'power':
+      r.on=!r.on;
+      powerCheck(s,r);
+      break;
+    case 'door':s.door=!s.door;break;
+    case 'open':s.orders[arg].open=true;break;
+    case 'collect':receive(s,s.orders.splice(arg,1));break;
+    case 'collectAll': {
+      const arrived=s.orders.filter(o=>!o.left);
+      s.orders=s.orders.filter(o=>o.left>0);
+      receive(s,arrived);
+      break;
+    }
+    case 'cartAdd':s.cart.push(arg);break;
+    case 'cartPC':s.cart.push(...pcRecipe(s));break;
+    case 'cartLess':s.cart.splice(s.cart.lastIndexOf(arg),1);break;
+    case 'cartRemove':s.cart=s.cart.filter(id=>id!==arg);break;
+    case 'checkout': {
+      const {total,seconds}=cartSummary(s);
+      s.cash-=total;
+      for(const id of s.cart)s.orders.push({id,left:seconds,open:false,batch:true});
+      s.cart=[];
+      break;
+    }
+    case 'buy':
+      s.cash-=parts[arg].price;
+      s.orders.push({id:arg,left:deliverySeconds(parts[arg]),open:false});
+      break;
+    case 'sell':
+      s.bag.splice(s.bag.indexOf(arg),1);
+      arrangeBench(s);
+      s.cash+=sellPrice(arg);
+      break;
+    case 'train':s.training=!s.training;break;
+    case 'ship':
+      s.pilots=0;
+      s.profiles[s.gen+1]=career.profile(s,s.gen+1);
+      s.grades.push(grade(s));
+      s.gen++;
+      s.training=false;
+      s.repaired=null;
+      s.examGrade=null;
+      s.progress=0;
+      break;
+    case 'select':s.selected=arg;break;
+    case 'line':
+      r.line=arg;
+      powerCheck(s,r);
+      break;
+    case 'reset':
+      s.tripped[arg]=false;
+      if(s.fault==='breaker'&&arg===s.faultLine) fix(s);
+      break;
+    case 'disconnect':
+      r.on=false;
+      r.wires.fill(false);
+      break;
+    case 'connect':
+      if(!tryConnect(s)) return 'Проверь автоматы или добавь линию';
+      break;
+    case 'sellRig':
+      s.cash+=sellPrice(s.rigs[arg]);
+      s.rigs.splice(arg,1);
+      if(s.selected===arg) s.selected=0;
+      if(s.selected>arg) s.selected--;
+      if(s.faultRig>arg) s.faultRig--;
+      break;
+    case 'service': {
+      const service=services.find(x=>x.id===arg);
+      s.cash-=service.price;
+      if(service.id==='line') {
+        s.lines.push(rooms[s.room].lines[0]);
+        s.tripped.push(false);
+      } else {
+        s.extraCooling+=service.cooling;
+        s.coolers++;
+      }
+      break;
+    }
+    case 'accept':
+      s.jobs.push({id:arg,left:jobs[arg].seconds,active:true});
+      break;
+    case 'claim':
+    case 'cancel': {
+      const [{id,left}]=s.jobs.splice(arg,1);
+      const job=jobs[id];
+      s.cash+=Math.floor(job.price*(1-left/job.seconds));
+      break;
+    }
+    case 'move': {
+      if(s.room===3&&s.build<phases.length) {
+        s.cash-=phases[s.build].price;
+        s.buildLeft=phases[s.build].seconds;
+      } else {
+        const room=rooms[++s.room];
+        if(s.room!==4) s.cash-=room.price;
+        s.lines=[...room.lines];
+        s.tripped=s.lines.map(()=>false);
+        s.temp=22;
+        s.door=false;
+        for(const m of s.rigs) {
+          m.wires.fill(false);
+          m.on=false;
+          m.line=0;
+        }
+      }
+      break;
+    }
+    default:
+      career.act(s,action,arg,stats(s).tf);
+      if(s.progress===1&&!s.examGrade){
+        s.training=false;
+        s.examGrade=grade(s);
+      }
+  }
+  if(s.jobs.length) refreshJobs(s);
+  return '';
+}
+function refreshJobs(s) {
+  const {activeJobs}=stats(s);
+  s.jobs.forEach((job,i)=>job.active=activeJobs[i]);
+}
+const glitches={1:'lan',3:'breaker',5:'lan',7:'breaker',9:'lan'};
+function interrupt(s) {
+  s.fault=glitches[s.gen+1];
+  const active=m=>m.on&&!s.tripped[m.line]&&m.wires.every(Boolean);
+  s.faultRig=active(s.rigs[s.selected])?s.selected:s.rigs.findIndex(active);
+  const r=s.rigs[s.faultRig];
+  s.faultLine=r.line;
+  if(s.fault==='lan') r.wires[2]=false;
+  else s.tripped[r.line]=true;
+  s.deadline=20;
+}
+// Integrate to the next event, so offline earnings and work follow the same
+// hardware constraints as a foreground run. Temperature relaxes exponentially.
+const awayLimit=8*3600,awayFactor=.05;
+function tick(s,seconds,offline=false) {
+  if(!Number.isFinite(seconds)||seconds<=0) return false;
+  let shutdown=false;
+  let left=offline?Math.min(awayLimit,seconds):seconds;
+  for(const order of s.orders) order.left=Math.max(0,order.left-left);
+  if(s.buildLeft>0) {
+    s.buildLeft=Math.max(0,s.buildLeft-left);
+    if(!s.buildLeft) s.build++;
+  }
+  while(left>1e-9) {
+    const z=stats(s,offline);
+    const stopAt=glitches[s.gen+1]&&s.repaired===null ? .86 : 1;
+    const trainTime=z.speed?Math.max(0,(stopAt-s.progress)/z.speed):Infinity;
+    let dt=Math.min(left,trainTime);
+    if(!offline&&z.speed)dt=Math.min(dt,s.boostLeft||Infinity,s.dataLeft||Infinity);
+    for(const [i,q] of z.work.entries())if(q){
+      const d=s.deals[i];
+      dt=Math.min(dt,d.due,q.eta);
+    }
+    for(const [i,job] of s.jobs.entries()) if(z.activeJobs[i]) dt=Math.min(dt,job.left);
+    // Stop exactly on throttle and cut-off transitions, even for an 8 hour tick.
+    const threshold=s.temp<=30&&z.target>30?30:s.temp>30&&z.target<30?30:
+      s.temp<45&&z.target>45?45:0;
+    const thermalTime=threshold?16*Math.log((s.temp-z.target)/(threshold-z.target)):Infinity;
+    dt=Math.min(dt,thermalTime);
+    s.cash+=dt*z.income;
+    if(!offline&&z.speed){
+      s.boostLeft=Math.max(0,s.boostLeft-dt);
+      s.dataLeft=Math.max(0,s.dataLeft-dt);
+    }
+    for(const [i,q] of z.work.entries())if(q){
+      const d=s.deals[i];
+      d.due=Math.max(0,d.due-dt);
+      d.left=dt+1e-8>=q.eta?0:Math.max(0,d.left-dt*q.rate);
+      if(d.left?!d.due:q.accuracy<d.min)career.penalty(s,d);
+    }
+    if(s.fault&&!offline) s.deadline=Math.max(0,s.deadline-dt);
+    for(const [i,job] of s.jobs.entries()) if(z.activeJobs[i]) job.left=Math.max(0,job.left-dt);
+    s.progress+=z.speed*dt;
+    left-=dt;
+    if(dt===trainTime) {
+      s.progress=stopAt;
+      if(stopAt===1) {
+        s.training=false;
+        s.examGrade=grade(s);
+      }
+      else interrupt(s);
+    }
+    if(dt===thermalTime) {
+      s.temp=threshold+(z.target>threshold?1:-1)*1e-7;
+      if(threshold===45) {
+        shutdown=true;
+        for(const m of s.rigs) m.on=false;
+      }
+    } else s.temp=z.target+(s.temp-z.target)*Math.exp(-dt/16);
+  }
+  if(s.jobs.length) refreshJobs(s);
+  // The rest of this tick can already have cooled the room below 45 °C.
+  return shutdown;
+}
+const bounded=(v,min,max,otherwise=min)=>Number.isFinite(v)?Math.max(min,Math.min(max,v)):otherwise;
+const index=(v,max)=>Number.isInteger(v)&&v>=0&&v<=max?v:0;
+const list=v=>Array.isArray(v)?v:[];
+const valid=id=>owns(parts,id)&&!parts[id].internal;
+// Validate a snapshot assembled from local / cloud storage. Never use
+// persisted part prices, component ratings or circuit limits.
+function restore(raw) {
+  const s=newGame();
+  if(!raw||raw.version!==s.version||!Array.isArray(raw.rigs)||raw.rigs[0]?.id!=='case') return s;
+  s.room=index(raw.room,rooms.length-1);
+  const room=rooms[s.room];
+  s.cash=bounded(raw.cash,0,1e18,150);
+  s.sound=raw.sound!==false;
+  s.door=!!raw.door;
+  s.temp=bounded(raw.temp,22,46);
+  s.lines=Array(Math.max(room.lines.length,index(list(raw.lines).length,room.limit))).fill(room.lines[0]);
+  s.tripped=s.lines.map((_,i)=>!!list(raw.tripped)[i]);
+  s.coolers=index(raw.coolers,1e6);
+  s.extraCooling=bounded(raw.extraCooling,0,s.coolers*300000);
+  s.grades=list(raw.grades).slice(0,models.length).map(g=>owns(factors,g)?g:'B');
+  s.gen=s.grades.length-1;
+  s.connected=['pc','frame','rack','liquid'].filter(k=>list(raw.connected).includes(k));
+  s.build=s.room===4?phases.length:s.room===3?index(raw.build,phases.length):0;
+  if(s.room===3&&phases[s.build]) s.buildLeft=bounded(raw.buildLeft,0,phases[s.build].seconds);
+  s.rigs=[];
+  for(const data of raw.rigs.slice(0,room.limit)) {
+    if(!valid(data?.id)||parts[data.id].slot!=='kit') continue;
+    const m=machine(data.id,index(data.line,s.lines.length-1));
+    if(parts[data.id].bladePrice) setBlades(m,index(data.blades,4));
+    if(m.type==='pc') {
+      m.parts={};
+      for(const k of slots) {
+        const id=data.parts?.[k];
+        if(valid(id)&&parts[id].slot===k) m.parts[k]=id;
+      }
+    }
+    m.wires=m.wires.map((_,i)=>m.blades!==0&&!!list(data.wires)[i]);
+    m.on=!!data.on&&!spec(m).error&&m.wires.every((v,i)=>v||i===2||i===3);
+    m.started=m.blades!==0&&(m.on||data.started===true||
+      (m.blades===undefined&&data.started===undefined&&s.connected.includes(m.type)&&!spec(m).error));
+    s.rigs.push(m);
+  }
+  s.selected=index(raw.selected,s.rigs.length-1);
+  s.bag=list(raw.bag).filter(id=>valid(id)&&parts[id].slot!=='kit');
+  s.cart=list(raw.cart).filter(id=>valid(id)&&!locked(s,parts[id]));
+  s.orders=[];
+  let reserved=s.rigs.length;
+  for(const data of list(raw.orders)) {
+    if(!valid(data?.id)) continue;
+    const part=parts[data.id];
+    if(reserved+(part.count||0)>room.limit) continue;
+    reserved+=part.count||0;
+    const batch=data.batch===true;
+    const left=bounded(data.left,0,deliverySeconds(batch?parts.case:part));
+    const order={id:data.id,left,open:!left&&!!data.open};
+    if(batch)order.batch=true;
+    s.orders.push(order);
+  }
+  if(!hasFallback(s)) s.bag.push(...first);
+  s.useTray=raw.useTray===true;
+  arrangeBench(s,list(raw.tray));
+  if(models[s.gen+1]&&models[s.gen+1].room<=s.room) {
+    s.progress=bounded(raw.progress,0,1);
+    s.training=!!raw.training&&s.progress<1;
+    s.repaired=typeof raw.repaired==='boolean'?raw.repaired:null;
+    if(s.progress===1&&owns(factors,raw.examGrade)) s.examGrade=raw.examGrade;
+    if(raw.fault&&raw.fault===glitches[s.gen+1]&&s.progress<1) {
+      s.fault=raw.fault;
+      s.faultRig=index(raw.faultRig,s.rigs.length-1);
+      s.deadline=bounded(raw.deadline,0,20);
+      const r=s.rigs[s.faultRig];
+      s.faultLine=index(raw.faultLine,s.lines.length-1);
+      if(s.fault==='lan') r.wires[2]=false;
+      else s.tripped[s.faultLine]=true;
+    }
+  }
+  for(const data of list(raw.jobs).slice(0,2)) {
+    if(!Number.isInteger(data?.id)||!jobs[data.id]||jobs[data.id].gen>s.gen) continue;
+    const seconds=jobs[data.id].seconds;
+    s.jobs.push({id:data.id,left:bounded(data.left,0,seconds,seconds)});
+  }
+  career.restore(s,raw);
+  if(s.jobs.length) refreshJobs(s);
+  return s;
+}
+const api={parts,slots,first,rooms,models,phases,services,jobs,factors,awayLimit,awayFactor,career,
+  newGame,restore,act,reason,spec,stats,tick,grade,sellPrice,deliverySeconds,capacity,canReconnect,cartSummary,pcRecipe};
+if(typeof window!=='undefined') window.Rules=api;
+if(typeof module!=='undefined') module.exports=api;
+})();
