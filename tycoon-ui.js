@@ -68,6 +68,14 @@ function teamEffect(team,report=false){
  if(!Number.isFinite(a.eta)||fmt(a.eta)===fmt(b.eta))return '−35% работы';
  return 'Обучение · '+fmt(a.eta)+' → '+fmt(b.eta)+' с';
 }
+function roleSource(a,role){
+ const i=role.index,top=a.points[i];
+ const tied=a.points.filter(n=>n===top).length>1;
+ const byAudience=a.rolePolicy===36&&a.points[a.audience]===top;
+ const why=tied?(top===2?'Баланс':'Поровну')+' · '+(byAudience?T.audiences[a.audience]:T.skills[i]):
+   T.skills[i]+' '+top+'/4';
+ return '<span class="ai-role-source">'+esc(why)+' → '+esc(role.role)+'</span>';
+}
 function roster(s,p,z){
  const tf=z.company.tf,list=T.helpers(s,tf);
  const base=T.team(s,p,tf,null).before;
@@ -75,7 +83,7 @@ function roster(s,p,z){
    'Нужно '+p.contract.min+'/10'+(p.contract.limit?' · осталось '+time(p.due):' · без срока');
  return '<div class="ai-roster">'+
   '<div class="ai-team-head"><div>'+title(heading)+
-    note('Сервис помощника на паузе, запросы ждут. Справа — прогноз дохода компании на старте обучения.')+'</div>'+
+    note('Оценка не влияет на бонус роли. Сервис на паузе, клиенты ждут. Справа — доход компании на старте обучения.')+'</div>'+
     button('Назад','aiProject')+'</div>'+
   '<div class="ai-candidate">'+icon('terminal')+'<div><b>Без помощника</b>'+
     note('Все сервисы работают')+'</div><div class="ai-team-pay"><b>'+earnings(base)+'</b>'+note('Обучение · '+(Number.isFinite(base.eta)?fmt(base.eta)+' с':'—'))+'</div>'+
@@ -86,7 +94,8 @@ function roster(s,p,z){
    const {before:a,after:b}=team;
    const pay=allowed?'<b>'+earnings(a)+' → '+earnings(b)+'</b>':'—';
    const pick=button(selected?'В команде':'Выбрать','aiHelper',h.id,selected?'ai-on':'','',!allowed);
-   return '<div class="ai-candidate">'+face(h.icon)+'<div><b><bdi>'+esc(h.name)+'</bdi> '+version(h)+'</b> · '+esc(h.role)+
+   const release=s.company.archive.find(a=>a.id===h.id);
+   return '<div class="ai-candidate">'+face(h.icon)+'<div><b><bdi>'+esc(h.name)+'</bdi> '+version(h)+'</b> · '+roleSource(release,h)+
     note(allowed?teamEffect(team):esc(h.warning),allowed?'ai-good':'ai-warn')+'</div>'+
     '<div class="ai-team-pay">'+pay+'</div>'+pick+'</div>';
   }).join('')+(list.length?'':note('Выпусти свой ИИ, чтобы взять его в команду.'))+'</div>';
@@ -315,10 +324,10 @@ function report(s,ui,z,p){
   (record?'Рекорд '+record+'/10':'Отзывы')+'</div><div class="ai-reviews">'+reaction+next+'</div>';
  const bonus=!p.contract&&p.payout?note('+'+money(p.payout)+' за первый выпуск','ai-market'):'';
  const role=T.profession(p),changed=role&&prior&&role.index!==T.profession(prior).index;
- const benefit=role&&['Ищет ошибки','Приводит пользователей','Ускоряет обучение'][role.index];
+ const benefit=role&&['Ищет ошибки · +1 балл до 10','Приводит пользователей · +40%','Ускоряет обучение · −35% работы'][role.index];
  const detail=role?version(p)+' · '+esc(T.audiences[p.audience]):term(p);
- const award=role&&p.active?'<div class="ai-profession"><b>'+(changed?'Новая роль в твоей команде':'В твоей команде')+' · '+esc(role.role)+'</b>'+
-    note(benefit+' · '+(c.count<2?'Доступен после второго выпуска':'Позови в следующий проект'))+'</div>':'';
+ const award=role&&p.active?'<div class="ai-profession"><div><b>'+(changed?'Новая роль в твоей команде':'В твоей команде')+'</b>'+
+    '<small>'+(c.count<2?'После двух выпусков':'Позови в проект')+'</small></div>'+roleSource(p,role)+note(benefit)+'</div>':'';
  const left=chip(p,heading,detail)+bonus+reviews+award+teammate(s,p,z);
  let right;
  if(p.contract){

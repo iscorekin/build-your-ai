@@ -74,14 +74,14 @@ function train(s,z,v){
 function first(s,p,z,v){
  const selected=picked(p);
  const buttons=firstStyles.map((points,i)=>{
-   const preview=T.preview(s,{...p,points},z.company.tf);
+   const preview=T.forecast(s,{...p,points},z.company.tf).after;
    const active=selected&&same(p,points);
-   const detail=i?'Успеет помочь большему числу студентов':'Покажет решение, но ответит медленнее';
+   const detail='Студент ждёт '+latency(preview.ms);
    return button('<span class="wb-radio"></span><span><b>'+plans[i]+'</b><small>'+detail+'</small></span>'+
-     '<strong>'+latency(preview.ms)+'</strong>','aiWizardStyle',i,'wb-plan'+(active?' wb-selected':''));
+     '<strong>'+fmt(preview.served)+' отв/с</strong>','aiWizardStyle',i,'wb-plan'+(active?' wb-selected':''));
  });
  return wrap(badge(s,p,true)+dialog(p,v,!selected),
-  title('Как научим бота отвечать?')+note('Студенты будут платить за каждый ответ.')+
+  title('Как научим бота отвечать?')+note('ПК отвечает многим сразу. Студенты платят за каждый ответ.')+
   buttons.join('')+(selected?train(s,z,v):'<div class="wb-choose">Выбери стиль ответа</div>'),'wb-first');
 }
 function progress(s,p,z,v){

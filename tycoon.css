@@ -312,7 +312,7 @@
  .ai-launch .ai-helper{padding-top:.3em;border-top:1px solid #fff3}
 }
 @media(max-height:355px),(max-width:655px){
- .ai-team-head,.ai-candidate{padding:5px 8px;gap:5px}
+ .ai-team-head,.ai-candidate{padding:4px 8px;gap:5px}
  .ai-candidate .ai-note,.ai-team-head .ai-note{line-height:1.14}
  .ai-team-head .ai-title{font-size:1.07em}
  .ai-candidate{line-height:1.15}
@@ -330,6 +330,10 @@
 #panel.company .ai-line .ai-direct:hover{background:#b5ffea}
 .ai-profession{border-top:1px solid #ffffff3a;padding-top:.45em;color:var(--sea);line-height:1.12}
 .ai-profession .ai-note{margin-top:.15em;color:#ebf7ff}
+.ai-profession>div:first-child{display:flex;align-items:baseline;justify-content:space-between;gap:.3em;flex-wrap:wrap}
+.ai-profession small{color:#d1e5f1;font-size:.92em}
+.ai-profession .ai-role-source{display:block;color:#fff;line-height:1.22;font-weight:640;margin-top:.14em}
+.ai-candidate .ai-role-source{font-size:.92em}
 .ai-team small bdi{display:inline-block;max-width:6.5em;vertical-align:bottom;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media(max-width:800px),(max-height:450px){
  .ai-line .ai-product .ai-face{width:2.2em;height:2.2em}
