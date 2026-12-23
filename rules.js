@@ -597,8 +597,8 @@ function receive(s,{id,withCables}) {
 // Preview the same automatic split as Start without committing it.
 const splitLegacy=(s,action)=>s.legacyShare===2&&['aiNew','aiUpdate','aiSign','aiStart'].includes(action);
 const projectStats=(s,split,z)=>split?stats({...s,legacyShare:1}):z||stats(s);
-function projectTF(s,z){
-  const split=s.company?.project?.stage==='draft'&&splitLegacy(s,'aiStart');
+function projectTF(s,z,planning=false){
+  const split=(planning||s.company?.project?.stage==='draft')&&splitLegacy(s,'aiStart');
   return projectStats(s,split,z).company?.tf||0;
 }
 function act(s,action,arg) {

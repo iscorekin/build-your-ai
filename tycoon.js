@@ -112,15 +112,19 @@ function helpers(s,tf){
 }
 // Each audience has a preference. The benchmark shifts a point if it
 // needs a different skill. Speed is also useful independently of the score.
-function evaluate(c,p,question=p){
- const tested=role(c,p)===0;
- const [,prompt,bad,short,good,key]=example(question);
+function targetFor(p,key){
  const target=[[3,2,1],[2,3,1],[2,1,3]][p.audience].slice();
  if(target[key]<3){
    const donor=target[key]===1?target.indexOf(2):p.audience;
    target[donor]--;
    target[key]++;
  }
+ return target;
+}
+function evaluate(c,p,question=p){
+ const tested=role(c,p)===0;
+ const [,prompt,bad,short,good,key]=example(question);
+ const target=targetFor(p,key);
  const gap=p.points.map((v,i)=>target[i]-v),missing=gap.reduce((sum,n)=>sum+Math.max(0,n),0);
  const defect=p.fixed||tested?'':p.duplicates?'Дубли в данных':p.points[1]<2?'Теряет детали запроса':'';
  const ms=[4200,2300,1200,580,250][p.points[2]];
@@ -279,8 +283,90 @@ function preview(s,p,tf){
    insight:known?.insight||'',fixTime:seconds(cleanup(c,p),budget),eta,warning};
 }
 function quote(s,b,tf){
- const q=preview(s,draft(s.company,b),tf);
- return {eta:q.eta,warning:!tf?'Включи ПК':b.limit&&q.eta>=b.limit?'Нужно больше мощности':''};
+ return orderPlan(s,draft(s.company,b),tf);
+}
+const handover=4;
+function acceptance(b,score,due,eta){
+ const meets=score>=b.min,margin=b.limit?due-eta:null;
+ const late=margin!==null&&margin<=0,ok=meets&&!late&&Number.isFinite(eta);
+ return {meets,margin,late,ok,tight:ok&&margin!==null&&margin<=handover};
+}
+// A client accepts a passing score even if a defect remains. A second
+// pass costs time and a separate button press. Do not assume either.
+function orderPlan(s,p,tf,share=s.company.share,helperId=p?.helper){
+ if(!p?.contract||p.id||!shares.includes(share))return null;
+ const c=s.company,b=p.contract,draft=p.stage==='draft',due=b.limit?p.due:null;
+ const id=helperId||null,project={...p,helper:id};
+ if(!draft&&id!==p.helper)return null;
+ if(draft&&id){
+   const a=assigned(c,project);
+   if(c.count<2||!a?.active||conflict(a,p))return null;
+ }
+ const helpers=[id],chosen=assigned(c,project);
+ // At most two representatives matter to a client. Avoid searching a
+ // long product history again for each style and allocation.
+ const team={...c,archive:chosen?[chosen]:[]};
+ if(draft&&c.count>=2){
+   const roles=new Set([role(team,project)]);
+   if(id)helpers.push(null);
+   for(const a of c.archive){
+     if(!a.active||conflict(a,p)||roles.has(roleOf(a)))continue;
+     roles.add(roleOf(a));
+     team.archive.push(a);
+     helpers.push(a.id);
+     if(roles.has(0)&&roles.has(2))break;
+   }
+ }
+ function result(candidate,repair=false){
+   const {score,defect}=evaluate(team,repair?{...candidate,fixed:true}:candidate);
+   const units=(draft?work(team,candidate):candidate.left)+(repair?cleanup(team,candidate):0);
+   return {score,defect,units};
+ }
+ function assess({score,defect,units},portion){
+   const eta=seconds(units,tf*portion/100);
+   return {score,defect,eta,due,...acceptance(b,score,due,eta)};
+ }
+ const q=assess(result(project),share);
+ q.fix=q.defect?assess(result(project,true),share):null;
+ q.warning=!Number.isFinite(q.eta)?'Включи ПК':q.late?'Не успеем в срок':
+   !q.meets?'Не хватает баллов':q.tight?'Мало времени на сдачу':'';
+ q.suggestion=null;
+ const engineer=draft&&helpers.find(helper=>helper&&role(team,{helper})===2);
+ q.minHelperId=draft?engineer||null:id;
+ const units=draft?work(team,{...p,helper:q.minHelperId}):p.left;
+ q.minTF=!units?0:due===null?1:due<=handover?Infinity:Math.floor(units/(due-handover))+1;
+ if(q.ok&&!q.tight||!tf||due===0)return q;
+ // Keep the current recipe if possible. Only one helper per role can
+ // change the outcome. Reuse the benchmark for non-preset tasks.
+ const styles=[p.points];
+ if(draft){
+   for(const points of [...modes,targetFor(p,example(p)[5])]){
+     if(!styles.some(a=>a.every((n,i)=>n===points[i])))styles.push(points);
+   }
+ }
+ let best=Infinity;
+ for(const helper of helpers)for(const points of styles){
+   const candidate={...p,helper,points};
+   let outcome=result(candidate);
+   const repair=outcome.score<b.min&&!!outcome.defect;
+   if(repair)outcome=result(candidate,true);
+   if(outcome.score<b.min)continue;
+   const mode=modes.findIndex((_,i)=>matches(candidate,i));
+   for(const portion of shares){
+     if(portion<share)continue;
+     const row=assess(outcome,portion);
+     if(!row.ok||row.tight&&q.ok)continue;
+     // Prefer a safe margin, then fewer changes. Break ties in favour
+     // of keeping the helper, preset styles and avoiding a second pass.
+     const changes=(helper!==id)+(points!==p.points)+(portion!==share)+Number(repair);
+     const cost=(row.tight?1000:0)+changes*100+(helper!==id?20:0)+
+       (mode<0&&points!==p.points?10:0)+(repair?5:0)+(portion-share)/25;
+     if(cost>=best)continue;
+     best=cost;
+     q.suggestion={...row,mode,points:points.slice(),helperId:helper,share:portion,repair};
+   }
+ }
+ return q;
 }
 // Only accepted requests pay. Reserve a fraction for the current build,
 // then split the rest across products in proportion to their TF demand.
@@ -346,7 +432,7 @@ function tick(s,z,dt,offline=false){
  if(!offline&&p?.stage!=='event'){
    c.clock+=dt;
    c.refresh=Math.max(0,c.refresh-dt);
-   if(p?.contract)p.due=Math.max(0,p.due-dt);
+   if(p?.contract&&!p.planning)p.due=Math.max(0,p.due-dt);
    let stream=0;
    for(const a of c.archive){
      if(!a.active)continue;
@@ -470,7 +556,7 @@ function team(s,p,tf,helperId=p.helper,share=s.company.share){
 function publish(s,p){
  const c=s.company,b=p.contract,prev=recent(c,p);
  const result=evaluate(c,p),{score,insight}=result;
- const accepted=b&&score>=b.min&&(!b.limit||p.due>0);
+ const accepted=b&&acceptance(b,score,p.due,0).ok;
  const payout=b?(accepted?b.payout:0):c.tech<0?50:0;
  const users=launchUsers(s,p,score,prev);
  const reviews=reviewsFor(s,p,result);
@@ -520,12 +606,14 @@ function act(s,key,arg,z){
      replace(c,offer.slot);
      c.refresh=20;
      break;
-   case 'aiNew':case 'aiSign':case 'aiUpdate':
+   case 'aiNew':case 'aiSign':case 'aiPlanOrder':case 'aiUpdate':
      if(p)return 'Заверши текущий проект';
-     if(key==='aiSign'&&!offer)return 'Заказ недоступен';
+     if((key==='aiSign'||key==='aiPlanOrder')&&!offer)return 'Заказ недоступен';
+     if(key==='aiPlanOrder'&&!(s.legacy&&s.gen>=0)&&c.archive.filter(a=>!a.contract).length<2)return 'Заказ недоступен';
      if(key==='aiUpdate'&&product?.sold)return 'Этот ИИ уже продан';
      if(key==='aiUpdate'&&(!product||product!==recent(c,product)))return 'Выбери последнюю версию';
-     c.project=draft(c,key==='aiSign'?offer:null,key==='aiUpdate'?product:null);
+     c.project=draft(c,key==='aiSign'||key==='aiPlanOrder'?offer:null,key==='aiUpdate'?product:null);
+     if(key==='aiPlanOrder')Object.assign(c.project,{planning:true,previousShare:c.share});
      if(key==='aiNew'){
        c.project.autoName=true;
        c.project.name=defaultName(c,c.project);
@@ -549,7 +637,8 @@ function act(s,key,arg,z){
      break;
    case 'aiCancel':
      if(!p||c.tech<0)return 'Сначала выпусти первый ИИ';
-     if(p.contract)replace(c,p.contract.slot);
+     if(p.planning)c.share=p.previousShare;
+     else if(p.contract)replace(c,p.contract.slot);
      c.project=null;
      break;
    case 'aiEdit':
@@ -562,6 +651,8 @@ function act(s,key,arg,z){
      if(p?.stage!=='draft')return 'Сначала выбери проект';
      if(!tf)return 'Включи ПК';
      delete p.autoName;
+     delete p.planning;
+     delete p.previousShare;
      p.total=p.left=work(c,p);
      const redundant=c.count%6===1&&role(c,p)===0;
      p.stage=!p.contract&&!redundant&&c.count%2===1?'event':'training';
@@ -655,6 +746,11 @@ function restore(s,raw){
    if(!prior?.active||c.count<2||conflict(prior,c.project))c.project.helper=null;
  }
  if(c.project?.contract&&c.board[c.project.contract.slot].id!==c.project.contract.id)c.project=null;
+ // Only a full, unstarted trial may stop the deadline. A signed draft
+ // from an earlier build never gains time or a free way to cancel.
+ if(c.project?.contract&&c.project.stage==='draft'&&!c.project.total&&raw.project.planning===true&&
+    shares.includes(raw.project.previousShare)&&c.project.due===c.project.contract.limit)
+   Object.assign(c.project,{planning:true,previousShare:raw.project.previousShare});
  if(!c.project&&c.tech<0)c.project=draft(c);
  if(!s.legacy&&s.room===1){
    reconcileDemo(c,raw.demo);
@@ -662,7 +758,7 @@ function restore(s,raw){
  }
  return c;
 }
-const api={...D,rates,create,restore,demoBlock,request,feedback,reviews,helper,helpers,profession,team,compare,forecast,audiencePlans,connected,plan,preview,quote,market,event,stats,tick,act};
+const api={...D,rates,create,restore,demoBlock,request,feedback,reviews,helper,helpers,profession,team,compare,forecast,audiencePlans,connected,plan,preview,quote,orderPlan,market,event,stats,tick,act};
 if(typeof window!=='undefined')window.Tycoon=api;
 if(typeof module!=='undefined')module.exports=api;
 })();

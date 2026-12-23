@@ -2,7 +2,7 @@
 'use strict';
 const T=Tycoon,{time,money,fmt}=SiliconGuide;
 const {button,primary,note,actions,split,title,version,latency,face,esc,choice,allocation,
-  contract,power,roster,teammate,shares,shareButtons,powerNote,duration}=TycoonUI;
+  power,roster,teammate,shares,shareButtons,powerNote,duration}=TycoonUI;
 const firstStyles=[[3,2,1],[2,2,2]];
 const recipes=[[3,2,1],[2,3,1],[2,1,3],[2,2,2]];
 const audienceGenitive=['студентов','разработчиков','компаний'];
@@ -120,8 +120,11 @@ function progress(s,p,z,v){
    const score='Оценка '+v.score+'/10 · нужно '+offer.min;
    const warning=q.late||v.score<offer.min;
    const timing=q.due===null?'без срока':!q.due?'Срок истёк':q.late?'Не успеем · осталось '+time(q.due):
-     'На сдачу останется '+fmt(Math.max(.1,q.margin))+' с';
-   deadline=note(score+' · '+timing,'ai-deadline'+(warning?' ai-late':''));
+     'На сдачу останется '+spare(q);
+   const fix=v.score<offer.min&&v.defect&&T.orderPlan(s,p,tf).fix;
+   deadline=fix?.ok?note('После правки '+money(offer.payout)+' · '+v.score+' → '+fix.score+'/10'+
+     (offer.limit?' · на сдачу '+spare(fix):''),'ai-deadline wb-fix'):
+     note(score+' · '+timing,'ai-deadline'+(warning?' ai-late':''));
  }
  return '<div class="wb-power">'+status+deadline+title('Мощность на обучение')+shareButtons(s,plans)+
    note(powerNote(q,plans),'ai-power-note')+'</div>';
@@ -201,18 +204,28 @@ function outcome(s,p,forecast){
  }[p.choice];
  return text?'<div class="wb-consequence" data-choice="'+p.choice+'">'+text+'</div>':'';
 }
+function orderReady(s,p,z){
+ const b=p.contract,q=T.orderPlan(s,p,z.company.tf),fix=q.fix;
+ const repair=!q.ok&&fix?.ok;
+ const terms=note('Оценка '+q.score+'/10 · нужно '+b.min+(b.limit?p.due?' · осталось '+time(p.due):' · срок истёк':''),
+   q.ok?'ai-good':'ai-warn');
+ const label=repair?'После правки '+money(b.payout):q.ok?'Заказ готов':'Без оплаты';
+ const detail=!fix?'':note(esc(q.defect)+' · '+(fix.late?'на правку нет времени':
+    fix.score>q.score?'после правки '+fix.score+'/10':'оценка не изменится'))+
+    (z.company.tf?button('Исправить · '+duration(fix),'aiFix','',repair?'prime':''):power(s,z));
+ return title(label)+terms+detail+button(q.ok?'Сдать за '+money(b.payout):'Сдать без оплаты','aiRelease','',q.ok?'prime':'wb-risk');
+}
 function ready(s,p,z,v,old,feedback,brief,forecast){
+ if(p.contract)return orderReady(s,p,z);
  const first=s.company.tech<0;
- const offer=p.contract;
- let out=(outcome(s,p,forecast)||title(offer?'Проверка заказа':'Проверь ответ'))+contract(p,v)+verdict(p,old,v,feedback);
+ let out=(outcome(s,p,forecast)||title('Проверь ответ'))+verdict(p,old,v,feedback);
  if(v.defect)out+=note(esc(v.defect)+(v.score<T.preview(s,{...p,fixed:true},0).score?' · −1 балл':''),'ai-warn')+
    (z.company.tf?button('Исправить · +'+time(v.fixTime),'aiFix'):power(s,z));
  else if(forecast&&!old)out+=note('Оценка '+v.score+'/10',v.score<7?'ai-warn':'ai-good');
  if(brief)out+=brief;
- if(first&&!offer)out+=note('За первый выпуск получишь $50. ИИ останется твоим и начнёт зарабатывать на ответах.');
- else if(offer)out+=note(offer.limit&&!p.due||v.score<offer.min?'При сдаче сейчас оплаты не будет.':'Клиент забирает ИИ. Оплата один раз при сдаче.');
+ if(first)out+=note('За первый выпуск получишь $50. ИИ останется твоим и начнёт зарабатывать на ответах.');
  if(forecast)out+=tradeoff(forecast);
- return out+primary(offer?'Сдать заказ':p.version?'Выпустить '+version(p):'Выпустить для '+audienceGenitive[p.audience],'aiRelease');
+ return out+primary(p.version?'Выпустить '+version(p):'Выпустить для '+audienceGenitive[p.audience],'aiRelease');
 }
 const rate=n=>money(n)+'/с';
 // Toggle a single answer, keeping both the question and the release
@@ -260,15 +273,70 @@ function tradeoff(q){
  const why=crowded?'ИИ делят аудиторию':limited?'Не хватает мощности. Усиль ПК.':'';
  return why?note(why+(rivals?'<br>Вся компания · '+money(a.companyIncome)+' → ≈'+rate(b.companyIncome):''),(loss?'ai-warn ':'')+'wb-pressure'):'';
 }
-function draft(s,ui,p,z,v,old,feedback,brief,forecast){
- const review=feedback?'<div class="ai-feedback"><b>'+esc(feedback.name)+' · '+version(old)+'</b> '+esc(feedback.text)+'</div>':'';
- const notice=brief||(p.contract?contract(p,v):review||title(T.audiences[p.audience]+' · '+T.topics[p.topic]));
- const presets='<div class="wb-modes">'+recipes.map((points,i)=>
+function styles(p,manual,explain){
+ if(manual)return (explain?note('6 очков на всё. Коснись деления, чтобы перенести очки.'):'')+
+    '<div class="ai-mix">'+allocation(p)+'</div>';
+ return '<div class="wb-modes">'+recipes.map((points,i)=>
    button(modes[i],'aiWizardMode',i,same(p,points)?'ai-on':'')).join('')+'</div>';
+}
+const spare=q=>q.margin<.1?'&lt;'+fmt(.1)+' с':fmt(q.margin)+' с';
+function advice(s,p,q,tf,prefix){
+ if(!tf)return 'Сначала включи ПК';
+ if(q.due===0)return 'Срок истёк';
+ const a=q.suggestion;
+ if(!a){
+   if(q.fix?.ok&&!q.ok)return 'Исправь ошибку после обучения';
+   if(Number.isFinite(q.minTF)&&q.minTF>tf&&!q.ok)return 'Для запаса · '+q.minTF+' TF'+(q.minHelperId?' с инженером':'')+' на 100%';
+   return q.tight?'Сдавай сразу после обучения':!q.ok?'Лучше выбрать другой заказ':'';
+ }
+ const picks=[];
+ if(!same(p,a.points))picks.push(a.mode<0?'Вручную '+a.points.join('/'):'«'+modes[a.mode]+'»');
+ if(s.company.share!==a.share)picks.push(a.share+'%');
+ if((p.helper||null)!==(a.helperId||null)){
+   const h=s.company.archive.find(x=>x.id===a.helperId);
+   picks.push(h?T.profession(h).role:'Без помощника');
+ }
+ if(a.repair)picks.push('Исправить после обучения');
+ return (prefix||(q.ok?'Для запаса · ':'Попробуй · '))+picks.map(esc).join(' · ');
+}
+// Contractors only see the return on the current setup, never a countdown
+// before they start. Include work and the final handoff in the same estimate.
+function estimate(s,o,tf){
+ const q=T.quote(s,o,tf),p={points:recipes[3]},share=s.company.share+'%';
+ const label=!tf?'ПК выключен':q.ok?(q.tight?'Мало времени на сдачу':'Подходит · '+share):
+   q.late?'Не успеем на '+share:'Оценка всего '+q.score+'/10';
+ const detail=advice(s,p,q,tf)||(o.limit?'На сдачу '+spare(q):'Обучение '+duration(q));
+ return '<div class="ai-estimate"><b class="'+(q.ok&&!q.tight?'ai-good':'ai-warn')+'">'+label+'</b>'+note(detail)+'</div>';
+}
+function orderDraft(s,ui,p,z){
+ const tf=Rules.projectTF(s,z),q=T.orderPlan(s,p,tf),b=p.contract;
+ const budget=T.plan(s,tf);
+ const repair=!q.ok&&q.fix?.ok,result=repair?q.fix:q;
+ const message=repair&&q.suggestion&&!q.suggestion.repair?advice(s,p,q,tf,'Без правки · '):
+   repair?'Исправь ошибку после обучения':advice(s,p,q,tf);
+ const pay=!tf?'Нужна мощность':repair?'После правки '+money(b.payout):q.ok?'При сдаче '+money(b.payout):'Без оплаты';
+ const score=repair?q.score+' → '+result.score:q.score;
+ const training=(repair?'С правкой ':'Обучение ')+duration(result);
+ const clock=!tf?'':q.due===0?'Срок истёк':!b.limit?training+' · без срока':
+   training+' · '+(q.late?'не успеем':'на сдачу '+spare(result));
+ const status='<div class="wb-order-plan" data-ok="'+(q.ok?'yes':repair?'fix':'no')+'">'+
+   '<div class="wb-order-result"><b class="'+(result.ok?'ai-good':'ai-warn')+'">'+pay+'</b> · '+score+'/10</div>'+
+   (clock?note(clock,'wb-order-clock'+(result.late||result.tight?' ai-warn':'')):'')+
+   (message&&q.due!==0?note(message,'wb-order-hint'):'')+'</div>';
+ const edit=button(ui.aiManual?'К стилям':'Вручную','aiWizardManual','','ai-link');
+ const powerLine='<div class="wb-order-power"><b>На обучение</b><span>Свои ИИ · '+rate(budget.income)+'</span></div>';
+ const back=p.planning?button('К заказам','aiCancel'):button('Отказаться','aiConfirm','','ai-link wb-cancel');
+ const run=tf?button(p.planning?'Взять и обучить':'Обучить','aiStart','',result.ok?'prime':'wb-risk'):power(s,z);
+ return '<div class="wb-order-result-row">'+status+edit+'</div>'+styles(p,ui.aiManual,false)+powerLine+
+   shareButtons(s)+actions(back,run);
+}
+function draft(s,ui,p,z,v,old,feedback,brief,forecast){
+ if(p.contract)return orderDraft(s,ui,p,z);
+ const review=feedback?'<div class="ai-feedback"><b>'+esc(feedback.name)+' · '+version(old)+'</b> '+esc(feedback.text)+'</div>':'';
+ const notice=brief||review||title(T.audiences[p.audience]+' · '+T.topics[p.topic]);
  const manual=ui.aiManual;
  const finetune=button(manual?'К стилям ответа':'Настроить вручную','aiWizardManual','','ai-link');
- const choose=manual?(old?'':note('6 очков на всё. Коснись деления, чтобы перенести очки.'))+
-    '<div class="ai-mix">'+allocation(p)+'</div>':presets;
+ const choose=styles(p,manual,!old);
  return notice+choose+verdict(p,old,v,feedback)+(forecast?tradeoff(forecast):'')+(old?
   '<div class="wb-update">'+finetune+train(s,z,v)+'</div>':finetune+train(s,z,v));
 }
@@ -286,16 +354,23 @@ function render(s,ui,z){
    c.tech>=0?note(esc(T.types[p.type])+' для '+audienceGenitive[p.audience]+' · '+esc(T.topics[p.topic])):'';
  const speedWarning=editing&&!p.contract&&p.points[2]===4;
  const forecast=c.tech>=0&&!p.contract&&(editing||p.stage==='ready')&&!ui.aiCancel?T.forecast(s,p,tf):null;
+ const order=editing&&!ui.aiCancel&&p.contract;
+ const terms=order?'<div class="wb-order-client">'+
+   '<b>'+esc(order.client)+' · '+money(order.payout)+'</b><span>'+(p.planning?'Расчёт':'Заказ принят')+'</span></div>'+
+   note(esc(order.task)+' · от '+order.min+'/10 · <span>'+(order.limit?(p.planning?time(p.due)+' со старта':'осталось '+time(p.due)):'без срока')+'</span>'):'';
  const screen=forecast?trial(p,ui,old,forecast,editing)+projection(s,p,forecast,tf,ui.aiDetails):
-   badge(s,p,editing&&!p.contract&&!ui.aiCancel)+(old?'':intro)+dialog(p,v,false,c.tech<0&&p.stage==='training')+
-    (editing&&v.insight?note(esc(v.insight),'ai-market'):'');
+   (terms||badge(s,p,editing&&!p.contract&&!ui.aiCancel)+(old?'':intro))+dialog(p,v,false,c.tech<0&&p.stage==='training')+
+    (editing&&!order&&v.insight?note(esc(v.insight),'ai-market'):'');
  const team=ui.aiCancel?'':teammate(s,p,z);
  const left=screen+(speedWarning?note('На полной скорости спрос падает на треть.','wb-hint'):'')+
-    (editing&&!ui.aiCancel?loftChoice(s,p,tf,team):team);
+   (editing&&!ui.aiCancel&&!order?loftChoice(s,p,tf,team):team);
  let right;
  if(ui.aiCancel&&c.tech>=0){
    const target=c.archive.find(a=>a.id===ui.aiSwitch);
-   right=title(target?'Сменить проект?':'Отменить проект?')+
+   if(p.planning&&target)right=title('Перейти к обновлению?')+
+     note('Заказ останется на доске. Начнём обновление «'+esc(target.name)+'».')+
+     actions(primary('К расчёту','aiKeep'),button('Обновить','aiSwitch',target.id));
+   else right=title(target?'Сменить проект?':'Отменить проект?')+
      (target?note('Текущий проект «'+esc(p.name)+'» будет отменён. Вместо него начнём обновление «'+esc(target.name)+'».'):'')+note(p.contract?'Клиент уйдёт без оплаты.':'Прогресс разработки пропадёт. Твои сервисы останутся.')+
      actions(primary(target?'Продолжить текущий':'Продолжить','aiKeep'),target?
        button('Отменить и сменить','aiSwitch',target.id,'danger'):button('Отменить','aiCancel','','danger'));
@@ -303,9 +378,9 @@ function render(s,ui,z){
    if(editing)right=draft(s,ui,p,z,v,old,feedback,brief,forecast);
    else if(p.stage==='training')right=progress(s,p,z,v);
    else right=ready(s,p,z,v,old,feedback,brief,forecast);
-   if(c.tech>=0&&!(editing&&ui.aiManual))right+=button('Отменить проект','aiConfirm','','ai-link wb-cancel');
+   if(c.tech>=0&&!order&&!(editing&&ui.aiManual))right+=button('Отменить проект','aiConfirm','','ai-link wb-cancel');
  }
- return wrap(left,right,c.tech<0?'wb-first':forecast?'wb-project wb-launch':'wb-project');
+ return wrap(left,right,c.tech<0?'wb-first':forecast?'wb-project wb-launch':order?'wb-project wb-order':'wb-project');
 }
 function action(s,ui,key,arg){
  if(key==='aiWizardVersion'){ui.aiPrevious=arg===0;return}
@@ -315,5 +390,5 @@ function action(s,ui,key,arg){
  const points=(key==='aiWizardStyle'?firstStyles:recipes)[arg];
  if(points&&s.company.project?.stage==='draft')return Rules.act(s,'aiEdit',{points});
 }
-window.TycoonProject={render,action,suggest,modes,recipes};
+window.TycoonProject={render,action,suggest,modes,recipes,estimate};
 })();

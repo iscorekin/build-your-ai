@@ -294,3 +294,35 @@
 }
 .wb-event .ai-note bdi{display:inline-block;max-width:8em;vertical-align:bottom;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .wb-event-request strong{display:block;color:var(--sea);margin-top:.15em}
+
+/* Unsigned briefs can be tested on the player's PC before the clock starts. */
+.wb-order-client,.wb-order-result-row,.wb-order-power{display:flex;align-items:baseline;justify-content:space-between;gap:.45em}
+.wb-order-client b,.wb-order-result{font-size:1.15em}
+.wb-order-client span{color:#ffdb79;white-space:nowrap;font-size:.93em}
+.wb-order-client+.ai-note{margin-top:-.5em}
+.wb-order-client+.ai-note span,.ai-team-tune .ai-deadline span{white-space:nowrap}
+.wb-order-plan{display:grid;gap:.2em}
+.wb-order-result-row .ai-link{flex:none}
+.wb-order-plan .wb-order-hint{color:#784313;font-weight:700}
+.wb-order-power span{color:#255367;font-weight:580}
+.wb-order .ai-buttons>button[data-do="aiStart"]{flex-grow:1.65}
+#panel.company .wb .wb-risk{background:#ffdfc8;color:#813711;border-color:#ab5631;box-shadow:0 2px #914526}
+.wb-fix{color:#945008;font-weight:680}
+@media(max-height:460px),(max-width:670px){
+ .wb-order .ai-control{gap:7px;padding:10px 12px}
+ .wb-order .wb-modes,.wb-order .ai-buttons{gap:6px}
+ .wb-order-client+.ai-note{margin-top:0}
+ .wb-order-plan{gap:1px}
+}
+@media(max-height:360px),(max-width:655px){
+ .wb-order .ai-control{gap:5px;padding:6px 9px}
+ .wb-order .ai-control:has(.ai-mix){gap:3px;padding:6px 9px}
+ .wb-order-client b,.wb-order-result{font-size:1.03em}
+ .wb-order-client span,.wb-order-power{font-size:.93em}
+ .wb-order .wb-modes{gap:5px}
+ #panel.company .wb-order .wb-modes button{min-height:33px;padding:2px 3px;font-size:.96em}
+ #panel.company .wb-order .ai-dial button{min-height:28px}
+ #panel.company .wb-order .ai-shares button{min-height:31px}
+ .wb-order .wb-order-plan{line-height:1.1}
+ .wb-order .wb-order-plan .ai-note{line-height:1.15}
+}

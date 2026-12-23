@@ -94,6 +94,20 @@
 .ai-jobs>div{justify-content:flex-start;padding:var(--gap);border-bottom:1px solid #17304029}
 .ai-jobs>div+div{border-left:1px solid #17304029}
 .ai-jobs button:first-of-type{margin-top:auto}
+.ai-bid{display:flex;align-items:baseline;gap:.32em;justify-content:space-between}
+.ai-bid>b{font-size:1.16em;color:#03624c;white-space:nowrap}
+.ai-jobs .ai-task{font-size:1em;color:var(--ink);font-weight:660}
+.ai-estimate{padding:.55em .65em;border-radius:.62em;background:#fffdf6}
+.ai-estimate .ai-note{margin-top:.2em}
+@media(max-height:450px),(max-width:780px){
+ .ai-bid .ai-title{font-size:1.08em}
+ .ai-estimate{padding:.38em .5em}
+}
+@media(max-height:345px),(max-width:655px){
+ .ai-jobs .ai-bid>*{font-size:1.02em}
+ .ai-estimate{font-size:.96em;line-height:1.12}
+ .ai-estimate .ai-note{font-size:.96em}
+}
 @media(max-height:560px),(max-width:780px){
  #panel.company{--edge:14px;--gap:10px;font-size:14px}
  #panel.company header{padding:5px 8px;gap:4px}
