@@ -87,7 +87,7 @@ function createProjects(career,skills,stats){
    const hardware=usableTF>=250000?12:usableTF>=150000?6:0,clean=failed?0:3;
    const team=run.step&&!run.results.some(t=>t.line===a.line)?8:0;
    const points=30+8*skill+3*score+hardware+team+clean;
-   return {ok:true,reason:'',id:a.id,line:a.line,name:a.name,version:a.version,skill,score,tf,
+   return {ok:true,reason:'',id:a.id,line:a.line,name:a.name,version:a.version,...(a.major?{major:a.major,offset:a.offset}:{}),skill,score,tf,
      errors,hardware,usableTF,team,clean,points,prize:points*200000,result:stage.result};
  }
  const block=s=>!available(s)?'Получи первый доход от аренды':'';

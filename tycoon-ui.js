@@ -8,7 +8,8 @@ const note=(text,cls='')=>'<div class="ai-note '+cls+'">'+text+'</div>';
 const actions=(...buttons)=>'<div class="ai-buttons">'+buttons.join('')+'</div>';
 const split=(a,b)=>'<div class="ai-pair"><div class="ai-monitor">'+a+'</div><div class="ai-control">'+b+'</div></div>';
 const title=name=>'<strong class="ai-title">'+name+'</strong>';
-const version=p=>'1.'+p.version;
+const version=p=>T.version(p);
+const arch=p=>!p.arch?'':'<span class="ai-arch">'+(p.arch==='facts'?'Проверка фактов':'Долгая память')+(p.compressed?' · сжата':'')+'</span>';
 const latency=ms=>ms>=1000?fmt(ms/1000)+' с':fmt(ms)+' мс';
 const term=p=>[T.types[p.type],T.topics[p.topic],T.audiences[p.audience]].map(esc).join(' · ');
 const color=['#57eacb','#ffad61','#c9acff','#7bd9ff'];
@@ -29,7 +30,7 @@ function face(i){
  return '<svg class="ai-face" viewBox="0 0 64 64" aria-hidden="true"><g fill="'+color[i]+'" stroke="#14263c" stroke-width="3" stroke-linejoin="round">'+ears[i]+'<rect x="7" y="15" width="50" height="41" rx="13"/></g><path d="M18 21h21" stroke="white" opacity=".7" stroke-width="3" stroke-linecap="round"/><rect x="13" y="26" width="38" height="22" rx="9" fill="#112a43"/><g fill="none" stroke="'+color[i]+'" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round">'+eyes[i]+'</g></svg>';
 }
 function product(p,extra=''){
- return '<div class="ai-id">'+face(p.icon)+'<div>'+title(esc(p.name)+' · '+version(p))+note(term(p))+'</div>'+extra+'</div>';
+ return '<div class="ai-id">'+face(p.icon)+'<div>'+title(esc(p.name)+' · '+version(p))+note(term(p))+arch(p)+'</div>'+extra+'</div>';
 }
 const choice=(list,index,key)=>actions(...list.map((x,i)=>button(esc(x),key,i,i===index?'ai-on':'')));
 function allocation(p){
@@ -363,7 +364,7 @@ function report(s,ui,z,p){
  const actionable=request&&q&&latest&&(!continuing||c.project.stage==='draft');
  const line='<b>'+esc(second.name)+'</b> <span class="ai-message">'+esc(second.text)+'</span>';
  const reward=request?.reward?'<span class="ai-reward">Награда +'+request.reward+' чел.</span>':'';
- const next=actionable?button(line+'<span class="ai-revise"><strong>'+(continuing?'Продолжить':'Обновить до 1.'+(p.version+1))+' →</strong>'+reward+'</span>',
+ const next=actionable?button(line+'<span class="ai-revise"><strong>'+(continuing?'Продолжить':'Обновить до '+version({...p,version:p.version+1}))+' →</strong>'+reward+'</span>',
    'aiUpdate',p.id,'ai-request'):'<div>'+line+'</div>';
  const score='<div class="ai-score"><strong>'+fmt(p.score)+'<small>/10</small></strong>'+
   (record?'Рекорд '+record+'/10':'Отзывы')+'</div>';
@@ -376,14 +377,18 @@ function report(s,ui,z,p){
  const award=role&&p.active?'<div class="ai-profession"><div><b>«<bdi title="'+esc(p.name)+'">'+esc(p.name)+'</bdi>» в твоей команде</b>'+
     (changed?'<small>Новая роль</small>':'')+'</div>'+roleSource(p,role)+note(benefit)+
     '<small>'+(c.count<2?'После двух выпусков позови в проект':'Позови в проект')+'</small></div>':'';
- const left='<div class="ai-result">'+chip(p,heading,detail)+score+'</div>'+bonus+reviews+award+teammate(s,p,z);
+ const left='<div class="ai-result">'+chip(p,heading,arch(p)||detail)+score+'</div>'+bonus+reviews+award+teammate(s,p,z);
  let right;
  if(p.contract){
   right=title(p.payout?'Заказ принят':'Заказ не принят')+(p.payout?
     note('Разовая выплата +'+money(p.payout),'ai-good'):note(p.contract.limit&&!p.due?'Срок истёк':'Нужно '+p.contract.min+'/10','ai-warn'))+
    note('ИИ остался у клиента. Постоянного дохода нет.')+primary('Мои ИИ','aiTab',1);
  }else if(p.sold)right=title('Продан фонду «Из гаража»')+note('Все версии переданы инвестору. Этот ИИ больше не приносит тебе доход.')+primary('История версий','aiTab',3);
- else if(q)right=(ClientJobs.available(s)?SubscriptionsUI.sales(p,q):sales(p,q,z.company.streams.length>1))+goal(s,z,p,false,actionable);
+ else if(q){
+   const tech=ClientJobs.available(s)&&latest&&(!c.project||continuing&&c.project.stage==='draft');
+   const launch=tech?button('<span>Новое </span><span>Поколение</span> '+((p.major||1)+1)+'.0 ›','aiTechnology',p.id,'ai-next-gen'):'';
+   right=(ClientJobs.available(s)?SubscriptionsUI.sales(p,q,launch):sales(p,q,z.company.streams.length>1))+goal(s,z,p,false,actionable);
+ }
  else right=title('В архиве')+note('Эта версия больше не отвечает пользователям.')+
   (latest&&!c.project?primary('Выпустить обновление','aiUpdate',p.id):primary('Мои ИИ','aiTab',1));
  const tone=cue==='wrong'?' ai-poor':cue==='tap'?' ai-calm':ui.aiReleased===p.id?' ai-released':'';
@@ -458,7 +463,7 @@ function open(s,ui,tab){
  if(tab===10)ui.bpWho=null;
  if(tab===11)ui.aiSubscriber=ui.aiPrice=null;
  ui.aiReport=ui.aiReleased=ui.aiStop=ui.aiBid=ui.aiSwitch=ui.aiRequestSwitch=null;
- ui.aiPrevious=ui.aiDetails=ui.aiManual=ui.aiConcept=ui.aiCancel=ui.aiTeam=false;
+ ui.aiPrevious=ui.aiDetails=ui.aiManual=ui.aiConcept=ui.aiCancel=ui.aiTeam=ui.aiTechnology=false;
  if(!ui.tab&&s.company.project)window.TycoonProject?.open?.(s,ui);
 }
 function action(s,ui,key,arg,z){
@@ -476,6 +481,27 @@ function action(s,ui,key,arg,z){
    return error;
  }
  switch(key){
+  case 'aiTechnology':{
+   if(!ClientJobs.available(s))return;
+   if(arg){
+     const a=s.company.archive.find(a=>a.active&&a.id===arg);
+     if(!a||p&&p.line!==a.line)return;
+     const err=action(s,ui,'aiUpdate',arg,z);
+     if(err)return err;
+   }
+   const job=s.company.project;
+   if(job?.stage==='draft'&&job.version&&!job.contract){
+     ui.aiPrevious=ui.aiDetails=ui.aiConcept=false;
+     ui.aiTechnology=true;
+   }
+   break;
+  }
+  case 'aiGeneration':
+   if(ui.aiTechnology){ui.aiPrevious=false;return Rules.act(s,key,arg)}
+   return;
+  case 'aiCompress':
+   ui.aiPrevious=ui.aiDetails=false;
+   return Rules.act(s,key,!!arg);
   case 'aiTab':
    if(arg===2&&p?.planning)return action(s,ui,'aiCancel',null,z);
    open(s,ui,arg);break;

@@ -13,12 +13,12 @@ const name=p=>'<bdi title="'+esc(p.name)+'">'+esc(p.name)+'</bdi>';
 const find=(d,id)=>d.products.find(a=>a.id===id);
 const badge=(d,id)=>find(d,id)||d.slots.find(a=>a.product)?.product||d.products[0];
 const entry=id=>button('Подписки ›','aiSubscriptions',id,'sub-link');
-function sales(p,q){
+function sales(p,q,launch=''){
  const a=q.subscription,b=q.client;
  const row=(name,v)=>'<span>'+name+'<b>'+rate(v)+'</b></span>';
  const status=q.building?'На стройке · клиенты ждут':q.assisting?'Помогает · клиенты ждут':
    q.served>q.demand+.05?'Ответы с очередью':q.served+.05<q.demand?'Ответы · ПК перегружен':'Ответы';
- return '<div class="sub-sales"><div class="ai-sales"><strong>'+rate(q.income)+'</strong>'+entry(p.id)+'</div>'+
+ return '<div class="sub-sales"><div class="ai-sales"><strong>'+rate(q.income)+'</strong>'+launch+entry(p.id)+'</div>'+
  row(status,q.publicIncome)+(b?row(esc(ClientJobs.names[b.index]),b.income):'')+
  (a?row('Подписки · '+fmt(a.served,0)+' чел.',a.income):'')+'</div>';
 }

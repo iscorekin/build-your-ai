@@ -326,3 +326,79 @@
  .wb-order .wb-order-plan{line-height:1.1}
  .wb-order .wb-order-plan .ai-note{line-height:1.15}
 }
+
+/* Architecture quotes are reversible until training. */
+.wb-scope,.wb-estimate,.wb-compress{display:flex;align-items:center;justify-content:space-between;gap:.5em}
+.wb-scope strong{font-size:1.13em}
+.wb-scope span{font-weight:560;color:#4b5868}
+.wb-estimate{border-top:1px solid #ffffff26;padding-top:.5em;color:#aeddd6}
+.wb-estimate b{font-size:1.25em;color:#ffe298}
+.wb-generation .ai-monitor .wb-company{font-size:1em;color:#fff;font-weight:640}
+.wb-generation .ai-monitor .wb-load{color:#bcd5e5}
+.wb-generation .ai-control>.ai-note{text-align:center}
+#panel.company .wb-option{display:flex;align-items:center;gap:.55em;text-align:left;padding:.72em .68em;line-height:1.16}
+.wb-option .wb-radio{flex:none}
+.wb-option span:nth-child(2){flex:1;min-width:0}
+.wb-option span:last-child{white-space:nowrap;text-align:right}
+.wb-option small,.wb-compress small{display:block;color:#405166;font-size:.87em;font-weight:490;margin-top:.25em}
+.wb-option .wb-cost{color:#136554}
+.wb-update .wb-cost{display:block;font-size:.92em;font-weight:540}
+.wb-compress{align-items:stretch}
+#panel.company .wb-compress button{flex:1;padding:.65em .3em;line-height:1.12}
+#panel.company .wb-tech,#panel.company .ai-next-gen{border:1px solid #48b79e;background:#c4f8e7;color:#063f41;box-shadow:none}
+#panel.company .wb-tech{white-space:nowrap;padding:.38em .55em;font-size:.95em;min-height:2.5em}
+#panel.company .wb-tweak .wb-test .wb-rename{flex-direction:column;gap:0;padding:0}
+.wb-tweak .wb-rename bdi{max-width:100%}
+.ai-arch{color:#97f4da;font-weight:640}
+@media(max-height:470px){
+ #panel.company .wb-option{padding:.42em .5em}
+ .wb-option small,.wb-compress small{margin-top:.1em}
+ .wb-generation .ai-monitor,.wb-generation .ai-control{gap:6px}
+ .wb-scope,.wb-estimate{font-size:.95em}
+ #panel.company .wb-compress button{padding:.48em .24em}
+ .wb-publish .ai-control{gap:5px}
+}
+@media(max-height:350px),(max-width:630px){
+ #panel.company .wb-option{padding:.35em .42em;line-height:1.08;gap:.34em;font-size:.95em}
+ .wb-option small{font-size:.92em;letter-spacing:-.02em}
+ .wb-generation .ai-monitor,.wb-generation .ai-control,.wb-publish .ai-control{gap:4px}
+ #panel.company .wb-tweak .wb-versions button{min-width:2.75em}
+ .wb-tweak .wb-test{gap:.32em}
+ #panel.company .wb-tech{padding:.24em .4em}
+ .wb-estimate{padding-top:.3em}
+ #panel.company .wb-update:has(.wb-cost) .ai-link{flex-basis:35%}
+ #panel.company .wb-update:has(.wb-cost) .prime{padding-block:.27em;line-height:1.05}
+}
+#panel.company .wb-compress button,#panel.company .wb-update .prime:has(.wb-cost){display:flex;flex-direction:column;gap:1px}
+#panel.company .wb-compress small{white-space:nowrap}
+#panel.company .wb-update .prime:disabled{background:#d5dbe0;color:#455362;opacity:1;box-shadow:none;border-color:#9ba9b0}
+.ai-record .ai-arch{color:#136554;font-size:.91em}
+#panel.company .ai-next-gen{font-size:.95em;padding:.35em .52em;min-height:2.5em;display:block}
+#panel.company .ai-next-gen span+span{text-transform:lowercase}
+@media(max-height:470px),(max-width:900px){
+ #panel.company .ai-next-gen span:first-child{display:none}
+ #panel.company .ai-next-gen{font-size:.91em;min-height:29px;padding:.28em .4em}
+}
+@media(max-width:660px){
+ .sub-sales:has(.ai-next-gen) .ai-sales strong{font-size:1.03em}
+ .wb-generation .wb-company{font-size:.94em}
+}
+@media(max-height:470px),(max-width:900px){#panel.company .ai-next-gen span+span{text-transform:none}}
+.wb-estimate b{white-space:nowrap}.wb-estimate span{text-align:right}
+@media(max-height:355px),(max-width:655px){
+ .wb-launch .wb-income.wb-long-price{font-size:1.05em;letter-spacing:-.04em}
+ .wb-publish .ai-control{gap:3px;padding-block:4px}
+ #panel.company .wb-publish .wb-cancel{min-height:27px}
+ .wb-tweak .ai-monitor:has(.wb-hint){padding-block:4px;gap:2px}
+ #panel.company .wb-tweak .ai-monitor:has(.wb-hint) .ai-team{padding-block:2px}
+ #panel.company .wb-tweak .ai-monitor:has(.wb-hint) .ai-team:not(.ai-helper) small{display:none}
+}
+#panel.company .wb-upgrade-fix{flex-direction:column;line-height:1.06;padding:.28em;gap:.12em}
+.wb-upgrade-fix small{font-weight:540;color:#a13815}
+.ai-sales:has(.ai-next-gen) .sub-link{white-space:nowrap;flex:none}
+.ai-sales:has(.ai-next-gen) strong{white-space:nowrap}
+@media(max-width:630px){
+ #panel.company .ai-sales:has(.ai-next-gen) button{padding-inline:.3em}
+ .ai-sales:has(.ai-next-gen) strong{letter-spacing:-.025em}
+}
+@media(max-width:630px){.wb-estimate span{font-size:.93em}}

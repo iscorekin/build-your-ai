@@ -48,10 +48,63 @@ function defaultName(c,p){
  for(let i=2;used.has(name.toLowerCase());i++)name=base+' '+i;
  return name;
 }
+// A major release uses a fixed market budget. Installing more hardware
+// shortens a run without increasing the amount of data or the license fee.
+const scopes=[
+ ['Демо-день',250,80],['Город',8000,5000],['Серверная',300000,48000],
+ ['Мир',4000000,160000],['Дата-центр',10000000,480000],['Пустыня',140000000,1200000],
+ ['Большие проекты',600000000,3000000]
+];
+const generationTier=s=>s.room===4?(s.company.big?.best.length===6?6:5):s.room===3?4:
+ s.room===2?(s.company.clients?.level===3?3:2):s.company.clients?.level?1:0;
+const version=p=>(p.major||1)+'.'+(p.version-(p.offset||0));
+const edition=a=>a?.major?{major:a.major,offset:a.offset}:{};
+const inherit=a=>a?.arch?{...edition(a),arch:a.arch,compressed:a.compressed}:{};
+const load=p=>(p.arch==='facts'?1.25:p.arch==='memory'?1.5:1)*(p.compressed?.6:1);
+const useMemory=p=>p?.arch==='memory'?1.35:1;
+const canUpgrade=(s,p,prev)=>!!(clientOpen(s)&&p?.version&&!p.id&&!p.contract&&prev?.active&&!prev.sold&&prev.version===p.version-1);
+function chooseArchitecture(s,p,prev,kind){
+ const out={...p};
+ for(const k of ['upgrade','arch','major','offset','scopeId','compressed','cost','baseWork'])delete out[k];
+ return Object.assign(out,kind==='minor'?inherit(prev):{
+   upgrade:true,arch:kind,major:(prev.major||1)+1,offset:p.version,scopeId:generationTier(s),compressed:false});
+}
+function generation(s,p,tf){
+ const c=s.company,prev=p?.version&&recent(c,p);
+ const active=!!p?.upgrade,available=canUpgrade(s,p,prev),drafting=p?.stage==='draft';
+ const current=generationTier(s),tier=active&&!drafting?p.scopeId:current;
+ const [scope,price,units]=scopes[tier];
+ const stale=active&&drafting&&p.scopeId!==tier;
+ const cost=active?price:0;
+ const reason=stale?'Масштаб изменился · выбери технологию заново':
+   drafting&&s.cash<cost?'Не хватает денег':drafting&&!tf?'Включи ПК':'';
+ const summary={available,active,kind:active?p.arch:'minor',major:p?.major||1,
+   minor:(p?.version||0)-(p?.offset||0),compressed:!!p?.compressed,load:p?load(p):1,
+   cost,baseWork:active?units:0,tier,scope,stale,affordable:!drafting||cost<=s.cash,reason,
+   eta:p?preview(s,p,tf).eta:0,options:[],minorOption:null};
+ if(!available||!drafting)return summary;
+ const estimate=units*scale(c,p)*100/c.share;
+ const rack=s.company.tech===8?6:5;
+ const [model,extra]=[['Вектор 40',40],['Рама ×6',660],['Стойка 400',6400],
+   ['Стойка 400',6400],['Гидростойка 1600',51200],['Гидростойка 3200',102400],
+   ['Гидростойка 6400',204800]][tier>=5?rack:tier];
+ summary.hint=!tf?'Включи ПК':estimate/tf>=60?'Сейчас '+Math.ceil(estimate/tf)+' с · '+model+' → '+Math.ceil(estimate/(tf+extra))+' с':'';
+ const option=(kind,name,effect)=>{
+   const test=chooseArchitecture(s,p,prev,kind),q=forecast(s,test,tf);
+   const cost=kind==='minor'?0:price;
+   return {...q.after,before:q.before,after:q.after,kind,name,effect,cost,scope,tier,
+     version:version(test),load:load(test),affordable:cost<=s.cash,eta:preview(s,test,tf).eta};
+ };
+ summary.minorOption=option('minor','Обновление','Сохраняет технологию');
+ summary.options=[option('facts','Проверка фактов','Без дефектов · +2 балла до 10'),
+   option('memory','Долгая память','Больше пользователей и подписчиков')];
+ return summary;
+}
+
 function draft(c,contract=null,prev=null){
  const {type,topic,audience}=contract||prev||{type:0,topic:0,audience:0};
  return {type,topic,audience,contract,...(contract?{}:{rolePolicy:36}),
-   name:prev?.name||D.examples[type*3+topic][0],icon:prev?.icon??0,
+   ...inherit(prev),name:prev?.name||D.examples[type*3+topic][0],icon:prev?.icon??0,
    line:prev?.line??c.count+1,version:prev?prev.version+1:0,points:prev?prev.points.slice():[2,2,2],
    stage:'draft',styleChosen:false,helper:null,left:0,total:0,fixed:false,duplicates:false,choice:null,due:contract?.limit||0};
 }
@@ -94,7 +147,7 @@ function profession(p){
  const index=roleOf(p);
  return {index,...D.roles[index]};
 }
-const details=a=>({id:a.id,name:a.name,version:a.version,icon:a.icon,...profession(a)});
+const details=a=>({id:a.id,name:a.name,version:a.version,...edition(a),icon:a.icon,...profession(a)});
 const conflict=(a,p)=>p.contract&&roleOf(a)===1?'Только для своих продуктов':'';
 function helper(p,s){
  const a=assigned(s.company,p);
@@ -106,7 +159,7 @@ function helpers(s,tf){
  const z=stats(s,tf);
  return c.archive.filter(a=>a.active).map((a,i)=>{
    const {income,demand}=z.streams[i];
-   const eta=seconds(work(c,{...p,helper:a.id}),tf*c.share/100);
+   const eta=seconds(work(c,{...p,helper:a.id},s),tf*c.share/100);
    return {...details(a),warning:conflict(a,p),income,demand,eta};
  });
 }
@@ -126,20 +179,25 @@ function evaluate(c,p,question=p){
  const [,prompt,bad,short,good,key]=example(question);
  const target=targetFor(p,key);
  const gap=p.points.map((v,i)=>target[i]-v),missing=gap.reduce((sum,n)=>sum+Math.max(0,n),0);
- const defect=p.fixed||tested?'':p.duplicates?'Дубли в данных':p.points[1]<2?'Теряет детали запроса':'';
+ const defect=p.fixed||tested||p.arch==='facts'?'':p.duplicates?'Дубли в данных':p.points[1]<2?'Теряет детали запроса':'';
  const ms=[4200,2300,1200,580,250][p.points[2]];
  const bonus=p.choice==='rush'?-1:p.choice==='polish'||p.choice==='expert'?1:0;
- const score=Math.min(10,Math.max(1,10-2*missing-(defect?1:0)+bonus+(tested?1:0)));
+ const grade=Math.min(10,10-2*missing-(defect?1:0)+bonus+(tested?1:0)+(p.arch==='facts'?2:0));
+ const score=Math.max(1,grade-(p.compressed?1:0));
  // Match the benchmark to this brief. Two points can be the requested
  // level in one market and fall short in another.
  const full=current(p)?p.points[2]<2||score>=9&&!matches(p,3):score>=9||gap[key]<=0&&score>=8;
  const reply=score<=6?0:current(p)&&matches(p,1)?3:full?2:1;
- const answer=reply===0?bad:reply===3?D.contextAnswers[p.type*3+p.topic][sampleOf(question)]:full?good:short;
+ let answer=reply===0?bad:reply===3?D.contextAnswers[p.type*3+p.topic][sampleOf(question)]:full?good:short;
  const insight=D.audiences[p.audience]+' '+D.discoveries[target.indexOf(Math.max(...target))]+' · '+D.topics[p.topic];
  if(current(p)||p.contract){
    const task=p.type*3+p.topic,scene=D.scenes[task][p.contract?0:sampleOf(question)];
    const client=p.contract&&D.clientNotes[task];
-   const text=client&&reply===1?client[0]:scene.reply[reply];
+   let text=client&&reply===1?client[0]:scene.reply[reply];
+   if(p.arch&&D.upgradeAnswers){
+     const ask=D.upgradeAnswers[task][sampleOf(question)],i=p.arch==='facts'?0:1;
+     if(reply>0){answer=ask[i];text=ask[i+2]}
+   }
    const last=!client?scene.end:p.contract.limit&&!p.due?client[3]:
      score<p.contract.min?client[2]:reply===0?client[4]:client[1];
    return {prompt,answer,ms,score,insight,defect,reviews:[text,last]};
@@ -166,7 +224,7 @@ function request(s,p){
    return {mode:i,score:evaluate(c,test).score};
  }).filter(x=>x.score>=8).sort((a,b)=>b.score-a.score);
  const fresh=choices.find(x=>!tried(x.mode));
- if(!fresh&&!v.defect&&v.score>=7)return null;
+ if(!choices.length||!fresh&&!v.defect&&v.score>=7)return null;
  const mode=(fresh||choices[0]).mode;
  const next=sampleOf(p,1);
  let text=D.scenes[task][next].wishes[mode];
@@ -204,7 +262,7 @@ function reviews(s,p){
 }
 function reviewsFor(s,a,result){
  if(!current(a))return result.reviews;
- return [feedback(s,a)?.reaction||result.reviews[0],request(s,a)?.text||result.reviews[1]];
+ return [a.arch?result.reviews[0]:feedback(s,a)?.reaction||result.reviews[0],request(s,a)?.text||result.reviews[1]];
 }
 // Only a new second project gets the short first iteration. An older save
 // can already be partway through the original full-sized job.
@@ -266,7 +324,8 @@ function event(s,tf){
  });
  return info;
 }
-function work(c,p){
+function work(c,p,s){
+ if(p.upgrade)return (p.baseWork||scopes[generationTier(s)][2])*scale(c,p);
  if(p.contract)return p.contract.work*scale(c,p);
  if(c.tech<0)return 9;
  if(c.count===1)return p.version?7:p.type?11:9;
@@ -274,7 +333,7 @@ function work(c,p){
 }
 function preview(s,p,tf){
  const c=s.company,result=evaluate(c,p),budget=tf*(c.tech<0?1:c.share/100);
- const eta=seconds(p.stage==='draft'?work(c,p):p.left,budget);
+ const eta=seconds(p.stage==='draft'?work(c,p,s):p.left,budget);
  const b=p.contract;
  const warning=!tf?'Включи ПК':b?.limit&&p.due<=eta?'Не успеем в срок':
    b&&result.score<b.min?'Не хватает баллов':'';
@@ -514,7 +573,7 @@ function paidTraffic(s,streams,live,budget,offline){
    if(entry.line!==a.line)continue;
    const b=rateCard(s,index,entry);
    b.product=a;b.skill=a.points[index];b.score=a.score;
-   b.speed=10+2*a.points[2];
+   b.speed=(10+2*a.points[2])/load(a);
    b.need=b.users/b.speed;
    if(!q.assisting)requested+=b.need;
    q.subscription=b;
@@ -538,7 +597,7 @@ function paidTraffic(s,streams,live,budget,offline){
    const response=Math.max(0,(b.share-.5)*.35);
    b.counter=response>0;
    const hot=index===s.company.subscriptions.round%3;
-   const appeal=[52,34,5][price]+(score-7)*[3,6,10][price]+(skill-2)*[5,8,7][price]+(hot?6:0);
+   const appeal=[52,34,5][price]+(score-7)*[3,6,10][price]+(skill-2)*[5,8,7][price]+(hot?6:0)+(b.product.arch==='memory'?16:0);
    b.hot=hot;
    b.target=Math.round(market*Math.min(.94,Math.max(.01,appeal/100-response)));
    // Retain only served users. Share the next round of admissions
@@ -669,7 +728,7 @@ function offerBid(f,a,index,price){
  const {id,line,name,version,score}=a,skill=a.points[index];
  const strength=power(score,skill,price),rival=lot(f.round,index).rival;
  const win=strength>rival;
- return {ok:true,reason:'',index,id,line,name,version,skill,score,price,power:strength,rival,win,fee:win?fees[price]:0};
+ return {ok:true,reason:'',index,id,line,name,version,...edition(a),skill,score,price,power:strength,rival,win,fee:win?fees[price]:0};
 }
 function bid(s,index,id,price){
  const c=s.company,f=c?.festival||newFestival();
@@ -829,7 +888,7 @@ function stats(s,tf,offline=false){
    const age=a.age,cycle=age<30?1:age<95?1.3:age<180?.9:.75;
    if(!paused&&age<180)boundary=Math.min(boundary,(age<30?30:age<95?95:180)-age);
    const demand=Math.max(a.edition===32&&a.users>0?1:0,Math.round(a.users*cycle*(trend.topic===a.topic?1.4:1)/siblings));
-   const speed=(30+10*a.points[2])/(a.type?1.3:1);
+   const speed=(30+10*a.points[2])/(a.type?1.3:1)/load(a);
    // The helper works inside the training allocation. Its public endpoint
    // queues incoming requests instead of serving or billing them.
    const building=builder===a.id;
@@ -898,7 +957,7 @@ function compare(s,p,tf){
  const index=archive.findIndex(a=>a.id===prior.id);
  const snapshot={...s,company:{...c,project:null,archive}};
  const before=stats(snapshot,tf).streams[index];
- archive[index].points=p.points;
+ Object.assign(archive[index],inherit(p),{points:p.points});
  archive[index].score=evaluate(c,p).score;
  const after=stats(snapshot,tf).streams[index];
  return {demand:before.demand,before,after};
@@ -937,9 +996,9 @@ function launchUsers(s,p,score,prev){
  // A poor launch loses repeat visitors even when its hardware is fast.
  const depth=Math.min(1,(p.points[0]+p.points[1])/3);
  const retention=depth*(score<=6?(score/8)**3:1);
- const inherited=prev?Math.max(0,prev.users-(feedback(s,prev)?.bonus||0))*.35:0;
+ const inherited=prev?Math.max(0,prev.users-(feedback(s,prev)?.bonus||0))*.35/useMemory(prev):0;
  const base=Math.max(1,Math.min(220,Math.round(((16+score*3.4)*(1+Math.min(1.2,count*.1))*hype+inherited)*retention)));
- return Math.round(base*(role(c,p)===1?promotion:1))+(feedback(s,p)?.bonus||0);
+ return Math.round(base*(role(c,p)===1?promotion:1)*useMemory(p))+(feedback(s,p)?.bonus||0);
 }
 // Price a launch at today's market, excluding temporary catch-up and training
 // on both sides. Keep the real archive for referrals and past helper effects.
@@ -988,7 +1047,7 @@ function audiencePlans(s,p,tf){
 // the selected helper, any event cost, fixes and work completed since launch.
 function allocation(s,p,tf,share){
  const c=s.company;
- const project=p.stage==='draft'?{...p,stage:'training',left:work(c,p)}:p;
+ const project=p.stage==='draft'?{...p,stage:'training',left:work(c,p,s)}:p;
  return stats({...s,company:{...c,share,project}},tf);
 }
 function plan(s,tf,share=s.company?.share,helperId=s.company?.project?.helper){
@@ -1139,6 +1198,7 @@ function act(s,key,arg,z){
      if(c.festival?.live.id===arg&&arg)return 'ИИ ведёт эфир';
      if(p?.helper===arg)return 'Сначала освободи помощника';
      if(!product?.active)return 'Сервис уже закрыт';
+     if(p?.upgrade&&p.line===product.line)return 'Сначала заверши обновление';
      if(c.clients)c.clients.slots=c.clients.slots.map(t=>t?.line===product.line?null:t);
      const entry=c.subscriptions?.slots[product.audience];
      if(entry?.line===product.line)c.subscriptions.slots[product.audience]=emptySubscriber(entry.best,true);
@@ -1152,6 +1212,17 @@ function act(s,key,arg,z){
      else if(p.contract)replace(c,p.contract.slot);
      c.project=null;
      break;
+   case 'aiGeneration':{
+     const prev=p&&recent(c,p);
+     if(p?.stage!=='draft'||!canUpgrade(s,p,prev)||!['facts','memory','minor'].includes(arg))
+       return 'Обнови действующий ИИ после демо-дня';
+     c.project=chooseArchitecture(s,p,prev,arg);
+     break;
+   }
+   case 'aiCompress':
+     if(!p?.upgrade||p.stage!=='ready'||typeof arg!=='boolean')return 'Сначала обучи новое поколение';
+     p.compressed=arg;
+     break;
    case 'aiEdit':
      return p?.stage==='draft'?edit(s,p,arg):'Настройки уже выбраны';
    case 'aiShare':
@@ -1161,12 +1232,19 @@ function act(s,key,arg,z){
    case 'aiStart':
      if(p?.stage!=='draft')return 'Сначала выбери проект';
      if(!tf)return 'Включи ПК';
+     if(p.upgrade){
+       if(!canUpgrade(s,p,recent(c,p)))return 'Нужен работающий ИИ';
+       const quote=generation(s,p,tf);
+       if(quote.reason)return quote.reason;
+       p.cost=quote.cost;p.baseWork=quote.baseWork;
+       s.cash-=quote.cost;
+     }
      delete p.autoName;
      delete p.planning;
      delete p.previousShare;
-     p.total=p.left=work(c,p);
+     p.total=p.left=work(c,p,s);
      const redundant=c.count%6===1&&role(c,p)===0;
-     p.stage=!p.contract&&!redundant&&c.count%2===1?'event':'training';
+     p.stage=!p.upgrade&&!p.contract&&!redundant&&c.count%2===1?'event':'training';
      break;
    case 'aiEvent':{
      const option=p?.stage==='event'&&eventInfo(c,p).options.find(o=>o.key===arg);
@@ -1204,9 +1282,27 @@ function readProject(raw){
  const contract=raw.contract&&int(raw.contract.slot,2)?readOffer(raw.contract,raw.contract.slot):null;
  if(raw.contract&&!contract)return null;
  const stage=['draft','event','training','ready'].includes(raw.stage)?raw.stage:'draft';
- const total=limit(raw.total,120),left=limit(raw.left,total);
+ const arch={};
+ if(raw.arch||raw.upgrade||raw.major!=null||raw.offset!=null){
+   if(contract||!['facts','memory'].includes(raw.arch)||!int(raw.major,raw.version+1)||raw.major<2||
+      !int(raw.offset,raw.version)||raw.offset<raw.major-1||typeof raw.compressed!=='boolean')return null;
+   Object.assign(arch,inherit(raw));
+   if(raw.upgrade){
+     if(raw.offset!==raw.version||!int(raw.scopeId,scopes.length-1)||stage==='event'||raw.choice!=null)return null;
+     arch.upgrade=true;arch.scopeId=raw.scopeId;
+     if(raw.stage!==stage||raw.duplicates||stage==='draft'&&(raw.fixed||raw.cost!=null||raw.baseWork!=null||raw.left||raw.total)||
+        raw.compressed&&stage!=='ready'&&!raw.fixed||stage==='ready'&&raw.left)return null;
+     if(stage!=='draft'){
+       const [,cost,baseWork]=scopes[raw.scopeId];
+       if(raw.cost!==cost||raw.baseWork!==baseWork||!Number.isFinite(raw.left)||raw.left<0||raw.left>raw.total||
+          ![1,.65].some(r=>raw.total===baseWork*r+(raw.fixed?8*r:0)))return null;
+       Object.assign(arch,{cost,baseWork});
+     }
+   }else if(raw.offset===raw.version)return null;
+ }
+ const total=limit(raw.total,arch.baseWork?arch.baseWork+8:120),left=limit(raw.left,total);
  if((stage==='training'||stage==='event')&&!left)return null;
- return {type:raw.type,topic:raw.topic,audience:raw.audience,contract,name:clean(raw.name)||example(raw)[0],
+ return {...arch,type:raw.type,topic:raw.topic,audience:raw.audience,contract,name:clean(raw.name)||example(raw)[0],
    ...(!contract&&raw.rolePolicy===36?{rolePolicy:36}:{}),
    icon:int(raw.icon,3)?raw.icon:0,line:raw.line,version:raw.version,points:raw.points.slice(),
    choice:['skip','clean','buy','expert','viral','sponsor','rush','polish'].includes(raw.choice)?raw.choice:null,
@@ -1231,7 +1327,7 @@ function restore(s,raw){
    const active=!p.contract&&!lines.has(p.line)&&!!a.active;
    if(!p.contract&&a.sold===true)sold.add(p.line);
    const edition=a.edition===32?32:31;
-   c.archive.push({...p,id:a.id,edition,payout:limit(a.payout,630),users:limit(a.users,edition===32?320:308),
+   c.archive.push({...p,id:a.id,edition,payout:limit(a.payout,630),users:limit(a.users,p.arch==='memory'?428:edition===32?320:308),
      age:limit(a.age),active,queue:limit(a.queue,3000)});
    c.count=Math.max(c.count,a.id);
    ids.add(a.id);
@@ -1252,9 +1348,20 @@ function restore(s,raw){
  c.project=readProject(raw.project);
  if(c.project?.stage==='draft'&&!c.project.contract&&!c.project.version&&c.tech>=0&&raw.project.autoName===true)c.project.autoName=true;
  if(c.project&&!c.project.contract&&sold.has(c.project.line))c.project=null;
+ if(c.project?.arch){
+   const p=c.project,old=recent(c,p);
+   if(!old||p.version!==old.version+1||old.topic!==p.topic||old.type!==p.type||old.audience!==p.audience||
+      (p.upgrade?(!old.active||p.major!==(old.major||1)+1):
+       p.arch!==old.arch||p.major!==old.major||p.compressed!==old.compressed||p.offset!==old.offset))c.project=null;
+ }
  if(c.project?.helper){
    const prior=assigned(c,c.project);
    if(!prior?.active||c.count<2||conflict(prior,c.project))c.project.helper=null;
+ }
+ if(c.project?.arch&&(s.legacy||s.room<1))c.project=null;
+ if(c.project?.upgrade&&c.project.stage!=='draft'){
+   const p=c.project;
+   if(p.total!==work(c,p,s)+(p.fixed?cleanup(c,p):0))c.project=null;
  }
  if(c.project?.contract&&c.board[c.project.contract.slot].id!==c.project.contract.id)c.project=null;
  // Only a full, unstarted trial may stop the deadline. A signed draft
@@ -1265,6 +1372,7 @@ function restore(s,raw){
  if(!c.project&&c.tech<0)c.project=draft(c);
  if(!s.legacy&&s.room>=1){
    reconcileDemo(c,raw.demo);
+   if(c.project?.arch&&c.demo.best!==3)c.project=null;
    restoreClients(s,c,raw.clients);
    restoreSubscriptions(s,c,raw.subscriptions);
    restoreFestival(s,c,raw.festival);
@@ -1275,7 +1383,7 @@ function restore(s,raw){
  }
  return c;
 }
-const api={...D,rates,subscriptions,subscriptionOffer,clients,clientPlan,clientStyle,festival,bid,peak,create,restore,demoBlock,request,feedback,reviews,helper,helpers,profession,team,compare,forecast,audiencePlans,connected,plan,preview,quote,orderPlan,market,event,stats,tick,act};
+const api={...D,rates,generation,version,edition,subscriptions,subscriptionOffer,clients,clientPlan,clientStyle,festival,bid,peak,create,restore,demoBlock,request,feedback,reviews,helper,helpers,profession,team,compare,forecast,audiencePlans,connected,plan,preview,quote,orderPlan,market,event,stats,tick,act};
 if(typeof window!=='undefined')window.Tycoon=api;
 if(typeof module!=='undefined')module.exports=api;
 })();

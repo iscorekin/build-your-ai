@@ -207,7 +207,7 @@ function estimate(index,a){
   const skill=a.points[siteSkills[index]],score=a.score;
   const quality=skill>=3&&(score>=9||skill===4&&score>=8)?2:skill>=2&&score>=7?1:0;
   const cost=index===0?[100e6,75e6,50e6][quality]:phases[index].price*(3-quality)/200;
-  return {index,id:a.id,line:a.line,name:a.name,version:a.version,skill,score,quality,cost,work:cost/250};
+  return {index,id:a.id,line:a.line,name:a.name,version:a.version,...Tycoon.edition(a),skill,score,quality,cost,work:cost/250};
 }
 function siteBlock(s,z){
   return !siteOpen(s)?'Победи на фестивале':s.room!==3||s.build>=phases.length?'Комплекс готов':

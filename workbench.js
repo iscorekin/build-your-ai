@@ -90,7 +90,37 @@ function concept(s,p,v,tf){
    primary('Готово','aiProject'),'wb-concept');
 }
 function train(s,z,v){
+ const p=s.company.project;
+ if(p.upgrade&&Rules.projectTF(s,z)){
+   const g=T.generation(s,p,Rules.projectTF(s,z));
+   if(g.stale)return button('Обновить смету ›','aiTechnology','','wb-tech');
+   const price=g.affordable?'Списать '+money(g.cost):'Не хватает '+money(Math.ceil(g.cost-s.cash));
+   return button('Обучить '+version(p)+' · '+time(g.eta)+'<span class="wb-cost">'+price+'</span>','aiStart','','prime','',!g.affordable);
+ }
  return Rules.projectTF(s,z)?primary('Обучить'+(s.company.project.version?' '+version(s.company.project):'')+' · '+time(v.eta),'aiStart'):power(s,z);
+}
+function technology(s,p,tf,old,ui){
+ const g=T.generation(s,p,tf);
+ if(!g.minorOption)return wrap(title('Технология'),primary('К проекту','aiProject'));
+ const options=[g.minorOption,...g.options],pick=options.find(o=>o.kind===g.kind);
+ const view=trial(p,ui,old,pick,false);
+ const sum=note('Компания · '+money(pick.before.totalIncome)+' → ≈'+rate(pick.totalIncome),'wb-company');
+ const audience=pick.subscription?'Спрос на подписку · ≈'+shortDemand(pick.subscription.next):'Аудитория · '+fmt(pick.users,0);
+ const forecast='<div class="wb-estimate"><b>'+pick.score+'/10</b><span>'+audience+'</span></div>';
+ const choices=options.map(o=>{
+   const on=o===pick&&!g.stale;
+   const price=o.cost?money(o.cost):'Бесплатно';
+   const description=o.cost?esc(o.effect):old.arch?(old.arch==='facts'?'Проверка фактов':'Долгая память')+(old.compressed?' · сжата':''):'Без смены технологии';
+   return button('<span class="wb-radio"></span><span><b>'+o.version+' · '+esc(o.name)+'</b><small>'+description+'</small></span>'+
+     '<span><b class="wb-cost">'+price+'</b><small>'+time(o.eta)+'</small></span>','aiGeneration',o.kind,'wb-option'+(on?' wb-selected':''));
+ }).join('');
+ const pay=g.stale?esc(g.reason):pick.affordable?'Оплата при старте обучения':'Не хватает '+money(Math.ceil(pick.cost-s.cash));
+ const load=note('Мощность на ответ ×'+fmt(pick.load,2),'wb-load');
+ const risk=clientRisk(p,pick);
+ return wrap(view+forecast+sum+load+(risk?note(risk,'ai-market'):p.upgrade&&g.hint?note(esc(g.hint),'ai-market'):''),
+   '<div class="wb-scope"><strong>Технология</strong><span>'+esc(g.scope)+'</span></div>'+choices+
+   note(pay,g.stale||!pick.affordable?'ai-warn':'')+
+   primary('К настройке '+pick.version+' ›','aiProject'),'wb-project wb-launch wb-generation');
 }
 function first(s,p,z,v){
  const selected=picked(p);
@@ -143,7 +173,7 @@ function verdict(p,old,v,feedback){
  const grade='<b class="'+(v.score<old.score?'ai-warn':'')+'">Оценка '+old.score+' → '+v.score+'/10</b>';
  const fix=feedback&&same(p,recipes[feedback.mode])&&v.defect;
  const status=p.broadcast?(v.defect?'За правку +1 балл':''):feedback?.met?(feedback.bonus?'За просьбу +'+feedback.bonus+' чел.':'Просьба выполнена'):
-  fix?esc(feedback.hint):v.score<=6?'Ответ отпугнёт людей':feedback?'Попробуй «'+modes[feedback.mode]+'»':'';
+  fix?esc(feedback.hint):v.score<=6?'Ответ отпугнёт людей':feedback?p.stage==='ready'?'Просьба не выполнена':'Попробуй «'+modes[feedback.mode]+'»':'';
  return '<div class="wb-verdict" aria-live="polite" data-met="'+(feedback?.met?'yes':'no')+'">'+
    '<strong>'+status+'</strong>'+grade+'</div>';
 }
@@ -218,29 +248,65 @@ function orderReady(s,p,z){
 function ready(s,p,z,v,old,feedback,brief,forecast){
  if(p.contract)return orderReady(s,p,z);
  const first=s.company.tech<0;
- let out=(outcome(s,p,forecast)||title('Проверь ответ'))+verdict(p,old,v,feedback);
- if(v.defect)out+=note(esc(v.defect)+(v.score<T.preview(s,{...p,fixed:true},0).score?' · −1 балл':''),'ai-warn')+
-   (z.company.tf?button('Исправить · +'+time(v.fixTime),'aiFix'):power(s,z));
+ let out=(p.upgrade?compression(s,p,z,forecast):outcome(s,p,forecast)||title('Проверь ответ'))+verdict(p,old,v,feedback);
+ if(v.defect){
+   const defect=esc(v.defect)+(v.score<T.preview(s,{...p,fixed:true},0).score?' · −1 балл':'');
+   const fix='Исправить · +'+time(v.fixTime);
+   out+=p.upgrade&&z.company.tf?button(fix+'<small>'+defect+'</small>','aiFix','','wb-upgrade-fix'):
+     note(defect,'ai-warn')+(z.company.tf?button(fix,'aiFix'):power(s,z));
+ }
  else if(forecast&&!old)out+=note('Оценка '+v.score+'/10',v.score<7?'ai-warn':'ai-good');
- if(brief)out+=brief;
+ if(brief&&!clientRisk(p,forecast))out+=brief;
  if(first)out+=note('За первый выпуск получишь $50. ИИ останется твоим и начнёт зарабатывать на ответах.');
- if(forecast)out+=tradeoff(forecast);
+ if(forecast)out+=p.upgrade||clientRisk(p,forecast)?impact(p,forecast):tradeoff(forecast);
  return out+primary(p.version?'Выпустить '+version(p):'Выпустить для '+audienceGenitive[p.audience],'aiRelease');
+}
+function compression(s,p,z,q){
+ const choices=[false,true].map((compressed,i)=>{
+   const on=compressed===!!p.compressed;
+   const b=on?q.after:T.forecast(s,{...p,compressed},z.company.tf).after;
+   return button('<b>'+(i?'Сжать · −40% TF':'Полная')+'</b><small>'+b.score+'/10 · '+rate(b.totalIncome)+'</small>',
+    'aiCompress',i,on?'wb-selected':'');
+ });
+ return '<div class="wb-scope"><strong>Доход компании</strong><span>Сжатие −1 балл</span></div><div class="wb-compress">'+choices.join('')+'</div>';
+}
+function clientRisk(p,q){
+ const client=q?.before.client;
+ if(!client||q.after.client)return '';
+ const i=client.index,need=i===2&&client.tier===2?4:3;
+ const reason=p.points[i]<need?esc(T.skills[i])+' ≥ '+need:'нужно от 7/10';
+ return esc(ClientJobs.names[i])+' уйдёт · '+reason;
+}
+function impact(p,q){
+ const a=q.before,b=q.after;
+ const risk=clientRisk(p,q);
+ const total='Всего · '+money(a.totalIncome)+' → ≈'+rate(b.totalIncome);
+ const client=b.client?esc(ClientJobs.names[b.client.index])+' · '+fmt(b.client.served)+' из '+fmt(b.client.demand)+' отв/с':'';
+ const pressure=b.subscription?.limited||b.limited?'Не хватает мощности. Усиль ПК.':'';
+ const detail=risk||client||pressure;
+ return note(total+(detail?'<br>'+detail:''),'wb-pressure '+(risk||b.totalIncome<a.totalIncome?'ai-warn':''));
 }
 const rate=n=>money(n)+'/с';
 // Toggle a single answer, keeping both the question and the release
 // projection fixed. Editing any part of the bot returns to the new answer.
-function trial(p,ui,old,q,editing){
+function trial(p,ui,old,q,editing,tech=false){
  const previous=!!old&&ui.aiPrevious;
  const v=previous?q.before:q.after;
  const versions=old?'<div class="wb-versions">'+[old,p].map((a,i)=>
    button(version(a),'aiWizardVersion',i,(i===(previous?0:1)?'ai-on':''),'Ответ '+version(a))).join('')+'</div>':'';
  const who='<bdi>'+esc(p.name)+'</bdi>';
  const label=editing?button(who+' <small>'+(old?'Изменить':'Изменить идею')+'</small>','aiConcept','','ai-link wb-rename'):'<b>'+who+'</b>';
- return '<div class="wb-test">'+face(p.icon)+label+versions+'</div>'+
+ const link=tech?button((p.upgrade?p.arch==='facts'?'Факты':'Память':'Технология')+' ›','aiTechnology','','wb-tech'):'';
+ return '<div class="wb-test">'+(tech?'':face(p.icon))+label+link+versions+'</div>'+
    '<div class="ai-dialog wb-talk"><div class="ai-ask"><b>'+persona[p.audience]+'</b>'+esc(v.prompt)+'</div>'+
    '<div aria-live="polite" class="ai-reply'+(previous?' wb-past':'')+'"><b class="ai-latency">'+
     (previous?'Тест '+version(old):old?'Ответ '+version(p):'Ответ')+' · '+latency(v.ms)+'</b><span>'+esc(v.answer)+'</span></div></div>';
+}
+const shortDemand=n=>fmt(n>=1e5&&n<1e6?Math.round(n/1e3)*1e3:n,0);
+function planDemand(before,after){
+ const a=shortDemand(before),b=shortDemand(after);
+ const suffix=b.match(/[^0-9.,]+$/)?.[0];
+ return 'Спрос на подписку · '+(suffix&&a.endsWith(suffix)?a.slice(0,-suffix.length):a)+' → ≈'+b;
 }
 function projection(s,p,q,tf,detail){
  const {before:a,after:b}=q;
@@ -249,9 +315,10 @@ function projection(s,p,q,tf,detail){
  const change=(x,y)=>money(x)+' → ≈'+rate(y);
  const label=(update?'Доход '+version(p):'Доход ИИ')+' · без очереди';
  const heading='<span class="wb-metric">'+label+(update?'<u>'+(compare?'Свернуть':'Подробнее')+'</u>':'')+'</span>';
- const income='<strong class="wb-income'+(b.income<a.income?' wb-loss':'')+'">'+(update?change(a.income,b.income):'≈'+rate(b.income))+'</strong>';
+ const price=update?change(a.income,b.income):'≈'+rate(b.income);
+ const income='<strong class="wb-income'+(b.income<a.income?' wb-loss':'')+(price.length>22?' wb-long-price':'')+'">'+price+'</strong>';
  const paid=b.subscription;
- const people='<span class="wb-users">'+(paid?'Спрос на подписку · '+fmt(a.subscription?.next||0,0)+' → ≈'+fmt(paid.next,0):b.client?esc(ClientJobs.names[b.client.index]):'Аудитория '+(update?a.users+' → ':'')+b.users)+'</span>';
+ const people='<span class="wb-users">'+(paid?planDemand(a.subscription?.next||0,paid.next):b.client?esc(ClientJobs.names[b.client.index]):'Аудитория '+(update?a.users+' → ':'')+b.users)+'</span>';
  const stream=b.client||b;
  const measure='<span class="ai-throughput'+(b.limited?' wb-loss':'')+'">'+fmt(stream.served)+' из '+fmt(stream.demand)+' отв/с</span>';
  let flow='<span class="wb-flow">'+people+(paid?'':measure)+'</span>';
@@ -340,7 +407,8 @@ function orderDraft(s,ui,p,z){
 function draft(s,ui,p,z,v,old,feedback,brief,forecast){
  if(p.contract)return orderDraft(s,ui,p,z);
  const review=feedback?'<div class="ai-feedback"><b>'+esc(feedback.name)+' · '+version(old)+'</b> '+esc(feedback.text)+'</div>':'';
- const notice=brief||review||title(T.audiences[p.audience]+' · '+T.topics[p.topic]);
+ const risk=clientRisk(p,forecast);
+ const notice=risk?note(risk,'ai-warn'):brief||review||title(T.audiences[p.audience]+' · '+T.topics[p.topic]);
  const manual=ui.aiManual;
  const finetune=button(manual?'К стилям ответа':'Настроить вручную','aiWizardManual','','ai-link');
  const choose=styles(p,manual,!old);
@@ -354,6 +422,8 @@ function render(s,ui,z){
  if(editing&&ui.aiConcept&&!p.contract)return concept(s,p,v,tf);
  if(editing&&c.tech<0)return first(s,p,z,v);
  const old=p.version&&c.archive.find(a=>a.line===p.line&&a.version===p.version-1);
+ const tech=editing&&!ui.aiCancel&&old?.active&&ClientJobs.available(s);
+ if(tech&&ui.aiTechnology)return technology(s,p,tf,old,ui);
  const feedback=old&&T.feedback(s,p);
  if(!ui.aiCancel&&p.stage==='event')return eventScene(s,p,tf,v,feedback);
  const brief=s.room>=1&&!s.legacy?DemoDay.brief(s,ui,p,v):'';
@@ -365,8 +435,8 @@ function render(s,ui,z){
  const terms=order?'<div class="wb-order-client">'+
    '<b>'+esc(order.client)+' · '+money(order.payout)+'</b><span>'+(p.planning?'Расчёт':'Заказ принят')+'</span></div>'+
    note(esc(order.task)+' · от '+order.min+'/10 · <span>'+(order.limit?(p.planning?time(p.due)+' со старта':'осталось '+time(p.due)):'без срока')+'</span>'):'';
- const screen=forecast?trial(p,ui,old,forecast,editing)+projection(s,p,forecast,tf,ui.aiDetails):
-   (terms||badge(s,p,editing&&!p.contract&&!ui.aiCancel)+(old?'':intro))+dialog(p,v,false,c.tech<0&&p.stage==='training')+
+ const screen=forecast?trial(p,ui,old,forecast,editing,tech)+projection(s,p,forecast,tf,ui.aiDetails):
+   (terms||badge(s,p,editing&&!p.contract&&!ui.aiCancel)+(p.upgrade&&p.cost?note('За обучение списано '+money(p.cost)):(old?'':intro)))+dialog(p,v,false,c.tech<0&&p.stage==='training')+
     (editing&&!order&&v.insight?note(esc(v.insight),'ai-market'):'');
  const team=ui.aiCancel?'':teammate(s,p,z);
  const left=screen+(speedWarning?note(p.broadcast||forecast?.after.client?'Обычный спрос падает на треть.':'На полной скорости спрос падает на треть.','wb-hint'):'')+
@@ -374,11 +444,13 @@ function render(s,ui,z){
  let right;
  if(ui.aiCancel&&c.tech>=0){
    const target=c.archive.find(a=>a.id===ui.aiSwitch);
+   const loss=p.upgrade&&p.cost&&old?money(p.cost)+' за обучение не вернутся. <bdi>'+esc(old.name)+'</bdi> '+version(old)+' продолжит работать.':
+     p.contract?'Клиент уйдёт без оплаты.':'Прогресс разработки пропадёт. Твои сервисы останутся.';
    if(p.planning&&target)right=title('Перейти к обновлению?')+
      note('Заказ останется на доске. Начнём обновление «'+esc(target.name)+'».')+
      actions(primary('К расчёту','aiKeep'),button('Обновить','aiSwitch',target.id));
    else right=title(target?'Сменить проект?':'Отменить проект?')+
-     (target?note('Текущий проект «'+esc(p.name)+'» будет отменён. Вместо него начнём обновление «'+esc(target.name)+'».'):'')+note(p.contract?'Клиент уйдёт без оплаты.':'Прогресс разработки пропадёт. Твои сервисы останутся.')+
+     (target?note('Текущий проект «'+esc(p.name)+'» будет отменён. Вместо него начнём обновление «'+esc(target.name)+'».'):'')+note(loss,p.upgrade&&p.cost?'ai-warn':'')+
      actions(primary(target?'Продолжить текущий':'Продолжить','aiKeep'),target?
        button('Отменить и сменить','aiSwitch',target.id,'danger'):button('Отменить','aiCancel','','danger'));
  }else{
@@ -387,7 +459,7 @@ function render(s,ui,z){
    else right=ready(s,p,z,v,old,feedback,brief,forecast);
    if(c.tech>=0&&!order&&!(editing&&ui.aiManual))right+=button('Отменить проект','aiConfirm','','ai-link wb-cancel');
  }
- return wrap(left,right,c.tech<0?'wb-first':forecast?'wb-project wb-launch':order?'wb-project wb-order':'wb-project');
+ return wrap(left,right,c.tech<0?'wb-first':forecast?'wb-project wb-launch'+(tech?' wb-tweak':p.upgrade?' wb-publish':''):order?'wb-project wb-order':'wb-project');
 }
 function action(s,ui,key,arg){
  if(key==='aiWizardVersion'){ui.aiPrevious=arg===0;return}
