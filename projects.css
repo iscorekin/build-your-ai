@@ -36,6 +36,7 @@
 .bp-rule{font-weight:630;font-size:1.16em}
 .bp-line,.bp-by,.bp-ok{font-size:.95em}
 .bp-by{display:flex;gap:.3em;white-space:nowrap}
+.bp-by b{margin-left:auto;color:var(--accent)}
 .bp-by bdi,.bp-bot bdi{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
 .bp-roster{display:grid;grid-template-columns:minmax(0,1fr);max-height:min(43vh,290px);gap:.56em;padding:.14em .1em .3em;overflow:auto}
 #panel.company .bp-bot{display:flex;align-items:center;gap:.7em;text-align:left;padding:.48em .72em;color:var(--ink);background:white;box-shadow:0 2px #14263844}

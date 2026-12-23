@@ -209,6 +209,17 @@ function estimate(index,a){
   const cost=index===0?[100e6,75e6,50e6][quality]:phases[index].price*(3-quality)/200;
   return {index,id:a.id,line:a.line,name:a.name,version:a.version,...Tycoon.edition(a),skill,score,quality,cost,work:cost/250};
 }
+function siteEstimate(s){
+  if(!siteOpen(s))return null;
+  const start=s.build+Number(s.buildLeft>0);
+  if(start>=phases.length||s.room===4)return 0;
+  const products=s.company.archive.filter(a=>a.active);
+  if(!products.length)return null;
+  let total=0;
+  for(let i=start;i<phases.length;i++)
+    total+=Math.min(...products.map(a=>estimate(i,a).cost));
+  return total;
+}
 function siteBlock(s,z){
   return !siteOpen(s)?'Победи на фестивале':s.room!==3||s.build>=phases.length?'Комплекс готов':
     s.buildLeft?'Строительство идёт':s.company.project?'Заверши проект или отмени его':
@@ -778,7 +789,18 @@ function projectTF(s,z,planning=false){
   const split=(planning||s.company?.project?.stage==='draft')&&splitLegacy(s,'aiStart');
   return projectStats(s,split,z).company?.tf||0;
 }
+// The second PC must have been powered at least once: a chassis, an
+// unopened delivery and an item in the cart are not commissioned machines.
+const hasPlan=s=>!!(s.company&&!s.legacy&&(s.room||s.company.tech>=2||
+  s.rigs.filter(a=>a.started&&a.type==='pc').length>=2));
+const canFocus=(s,id)=>hasPlan(s)&&(id==='growth'||
+   (id==='subscriptions'||id==='shifts')&&demoUnlocked(s));
 function act(s,action,arg) {
+  if(action==='companyFocus'){
+    if(!canFocus(s,arg))return 'Цель пока недоступна';
+    s.company.focus=arg;
+    return '';
+  }
   if(action==='bigAssign'&&Tycoon.onShift(s.company,arg))return 'ИИ на смене';
   if(typeof action==='string'&&action.startsWith('big'))return big.act(s,action,arg);
   if(action==='demoShow'){
@@ -1162,6 +1184,7 @@ function restore(raw,asCompany=raw?.version===3) {
     restoreSite(s,raw.company?.site);
     big.restore(s,raw.company?.big);
     Tycoon.restoreShift(s,raw.company?.shift);
+    if(canFocus(s,raw.company?.focus))s.company.focus=raw.company.focus;
   }
   // A v3 cart can contain hardware unlocked exclusively by company progress.
   s.cart=list(raw.cart).filter(id=>valid(id)&&!locked(s,parts[id]));
@@ -1169,7 +1192,7 @@ function restore(raw,asCompany=raw?.version===3) {
   return s;
 }
 const restoreCompany=raw=>restore(raw,true);
-const api={shifts,shiftPlan,subscriptions,subscriptionPlan,projects:big.projects,projectPlan:(s,id,z)=>
+const api={hasPlan,canFocus,siteEstimate,shifts,shiftPlan,subscriptions,subscriptionPlan,projects:big.projects,projectPlan:(s,id,z)=>
   Tycoon.onShift(s.company,id)?{ok:false,reason:'ИИ на смене'}:big.projectPlan(s,id,z),parts,slots,first,cables,hasCable,missingCable,locked,rooms,models,phases,services,jobs,factors,awayLimit,awayFactor,career,
   newGame,startCompany,restore,restoreCompany,technology,loftDeal,demoDay,demoTry,site,sitePlan,siteUpgrade,act,reason,spec,stats,projectTF,tick,grade,sellPrice,deliverySeconds,capacity,canReconnect,cartSummary,pcRecipe};
 if(typeof window!=='undefined') window.Rules=api;

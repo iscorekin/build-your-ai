@@ -448,10 +448,12 @@ function home(s,ui,z){
  const rounded=z.company.streams.reduce((n,q)=>n+Number(q.income.toFixed(1)),0);
  const approximate=items.length>1&&fmt(rounded)!==fmt(z.company.income);
  const paid=ClientJobs.available(s);
- const heading=paid?'<div class="sub-header">'+title('Мои ИИ')+SubscriptionsUI.entry()+'</div>':title('Мои ИИ');
+ const plan=PlanUI.read(s,z);
+ const heading=paid&&!plan?'<div class="sub-header">'+title('Мои ИИ')+SubscriptionsUI.entry()+'</div>':title('Мои ИИ');
  const total=rent||paid&&z.company.streams.some(k=>k.subscription);
  const sum=heading+'<div class="ai-total">'+note(rent?'С арендой':z.company.festival?'С фестивалем':drain?'Временный доход':total?'С подписками':paid?'Доход ИИ':'Доход от ответов')+'<strong>'+(approximate&&!z.company.festival&&!rent?'≈':'')+earnings(total?z:z.company)+'</strong></div>';
  const portfolio=sum+(products||note('Здесь появятся твои работающие ИИ.'))+button('История версий','aiTab',3,'ai-link');
+ if(plan)return '<div class="ai-home ai-planned">'+split(portfolio,PlanUI.render(s,ui,plan))+'</div>';
  const head=items[0],first=s.rigs[0];
  const upgraded=!c.project&&first.parts.gpu==='gpu4'&&first.on&&s.rigs.length===1&&(drain||own(c).length===1);
  const status=title(upgraded?'Вектор 4 работает!':c.project?'Текущий проект':'Следующий шаг')+
@@ -464,6 +466,7 @@ function home(s,ui,z){
  return '<div class="ai-home">'+split(portfolio,controls)+'</div>';
 }
 function open(s,ui,tab){
+ ui.aiOther=false;
  ui.tab=tab??(s.company.project?0:1);
  if(tab===6)DemoDay.open(s,ui);
  if(tab===7)ClientJobs.open(s,ui);
@@ -493,6 +496,7 @@ function action(s,ui,key,arg,z){
    return error;
  }
  switch(key){
+  case 'aiOther':ui.aiOther=!ui.aiOther;break;
   case 'aiTechnology':{
    if(!ClientJobs.available(s))return;
    if(arg){
@@ -601,6 +605,7 @@ function render(s,ui,z){
  const first=!s.legacy&&c.tech<0;
  const jobs=unlocked(c)||p?.contract||s.legacy&&s.gen>=0;
  const atHome=!focus&&!first&&ui.tab===1;
+ const planned=atHome&&PlanUI.read(s,z);
  // Never show a rounded-up price while its purchase is still unavailable.
  const nearPrice=atHome&&!p&&s.rigs.length===1&&z.company.streams.length>1&&!s.cart.length&&!s.orders.length&&
    !Number.isInteger(s.cash)&&Math.ceil(s.cash)===secondPCPrice(s);
@@ -618,7 +623,9 @@ function render(s,ui,z){
   ui.tab===4&&canDeal(s)?deal(s,ui,z):ui.tab===5&&s.room===1&&own(c).some(a=>a.sold)?welcome(s):
   focus?report(s,ui,z,focus):ui.tab===2&&jobs?mail(s,z):ui.tab===3?archive(s,ui,z):
   p&&ui.tab===0?TycoonProject.render(s,ui,z):home(s,ui,z);
- const nav=first?'':(!atHome?button('Мои ИИ','aiTab',1,'ai-nav'):'')+
+ const nav=first?'':planned?
+   (!p?button('+ Новый ИИ','aiNew','','ai-nav'):planned.action.key==='aiProject'||planned.pending.some(a=>a.key==='aiProject')?'':button('К проекту','aiProject','','ai-nav'))+button(ui.aiOther?'План компании':'Другие дела','aiOther','','ai-nav'):
+   (!atHome?button('Мои ИИ','aiTab',1,'ai-nav'):'')+
    (shifts&&(atHome||focus?.active&&!ShiftUI.study(s,focus)||ui.tab===2)?ShiftUI.entry(s,focus?.id):'')+
    (shifts&&ui.tab===12?button('Разовые заказы','aiTab',2,'ai-nav'):'')+
    (ui.tab===10?button('Пустыня','aiSite','','ai-nav'):'')+
@@ -630,7 +637,7 @@ function render(s,ui,z){
  if(!s.legacy&&window.SiliconDesktop){
    const app=focus?'models':ui.tab===0?'studio':ui.tab===2||ui.tab===12?'jobs':'models';
    const flow=focus?ui.aiReleased&&!focus.contract:app==='studio'&&p&&!p.contract;
-   const links=flow?timeline(focus||p,ui,!!focus,s)+nav:nav+button(icon('shop'),'shop','','ai-store','Магазин');
+   const links=flow?timeline(focus||p,ui,!!focus,s)+nav:planned?nav:nav+button(icon('shop'),'shop','','ai-store','Магазин');
    return SiliconDesktop.toolbar(app,ui,links)+'<article>'+
      (app==='studio'&&!p?SiliconDesktop.studio(s):body)+'</article>';
  }

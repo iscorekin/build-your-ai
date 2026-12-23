@@ -71,7 +71,7 @@ function field(d,p,r){
  const tip=sort?f.selected<0?'Нажми на две плитки, чтобы поменять местами.':'Выбери вторую плитку.':
     tune?'Сверху цель. Нажимай, чтобы менять настройку.':'Тап добавляет или снимает галочку.';
  const left=head(p,r)+title(stage.title)+'<div class="bp-rule">'+stage.rule+'</div>'+
-    line(tip)+'<div class="bp-by">'+name(a)+' · '+version(a)+'</div>';
+    line(tip)+'<div class="bp-by">'+name(a)+' '+version(a)+'<b>Ты '+r.score+' · Блиц '+p.target+'</b></div>';
  const sky=stage.icon==='sky',joined=sky&&f.values.every((k,i)=>f.items[k].state===i);
  const message=f.feedback?'<div class="bp-feedback" role="status">'+esc(f.feedback)+'</div>':
    line(a.clean?'С первого раза +3':'Попробуй ещё раз');

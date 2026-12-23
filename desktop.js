@@ -146,10 +146,12 @@ function update(s,ui,z,exit){
  $('pc-exit').dataset.do=bench?'desk':'close';
  setText($('pc-cash'),money(Math.floor(s.cash)));setText($('pc-exit'),'↩  '+(bench?'К верстаку':exit));
  const flow=queue(s,z);
+ const plan=active==='home'&&PlanUI.read(s,z);
  const status='<small>Silicon OS</small><strong>'+fmt(z.company.tf)+' TF <em>·</em> '+money(z.income)+'/с</strong>'+
   (flow?'<div class="pc-queue">'+flow+'</div>':'')+
-  '<button data-do="osApp" data-arg="studio">'+icon('studio')+'<span>AI Studio<br><b>'+progress+'</b></span>›</button>'+
-  (s.orders.length?'<button data-do="osApp" data-arg="shipments">'+icon('shipments')+'<span>Доставка<br><b>'+(ready?'Можно забрать · '+ready:time(Math.min(...s.orders.map(o=>o.left))))+'</b></span>›</button>':'');
+  (plan?PlanUI.desktop(plan):
+    '<button data-do="osApp" data-arg="studio">'+icon('studio')+'<span>AI Studio<br><b>'+progress+'</b></span>›</button>'+
+    (s.orders.length?'<button data-do="osApp" data-arg="shipments">'+icon('shipments')+'<span>Доставка<br><b>'+(ready?'Можно забрать · '+ready:time(Math.min(...s.orders.map(o=>o.left))))+'</b></span>›</button>':''));
  if($('pc-status').dataset.html!==status){$('pc-status').innerHTML=status;$('pc-status').dataset.html=status}
 }
 function sync(s,ui,z,exit){

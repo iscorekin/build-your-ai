@@ -185,6 +185,9 @@ function visualTarget(){
    // When the company has several ways forward, point at the route offered by the visible button.
    if(!s.legacy&&!$('agenda').hidden){
      const action=$('agenda').dataset.do;
+     if(action==='select')return 'machine';
+     if(action==='aiDemo'&&targetFor('demoDay'))return 'demoDay';
+     if(action.startsWith('ai')||action==='clientKit'||action==='cart')return 'computer';
      if(action==='movePanel')return 'city';
      if(action==='demoDay'&&targetFor('demoDay'))return 'demoDay';
      if(action==='delivery'&&targetFor('delivery'))return 'delivery';
@@ -349,6 +352,15 @@ function agenda(z){
  const btn=$('agenda');
  btn.hidden=!!ui.chapter||ui.area!=='hall'||!s.company&&s.gen<0||!!s.fault;
  if(btn.hidden||pressing)return;
+ const plan=PlanUI.read(s,z);
+ if(plan&&!goal.alert&&mark!=='grid'){
+   btn.dataset.do=plan.action.key;btn.dataset.arg=plan.action.arg??'';btn.dataset.plan='';
+   const text=plan.short+' · '+plan.progress;
+   if(btn.textContent!==text)btn.textContent=text;
+   btn.title=plan.action.label;
+   return;
+ }
+ delete btn.dataset.plan;delete btn.dataset.arg;btn.title='';
  const m=R.models[s.gen+1];
  let action='terminal',text='';
  if(goal.alert||!z.tf||mark==='grid'){
@@ -404,9 +416,10 @@ function track(z){
  if(pressing)return;
  const os=$('veil').classList.contains('pc');
  const ch=ui.chapter=SiliconGuide.chapter(s,ui,z);
- const show=ch&&(os||!ui.panel&&['desk','hall'].includes(ui.area));
- let target=show&&os&&ch.selector?document.querySelector(ch.selector):null;
- if(show&&os&&ch.action==='osMin'){
+ const plan=!ch&&os&&PlanUI.read(s,z);
+ const show=plan||ch&&(os||!ui.panel&&['desk','hall'].includes(ui.area));
+ let target=show&&os&&ch?.selector?document.querySelector(ch.selector):null;
+ if(show&&os&&ch?.action==='osMin'){
    target=document.querySelector('.ai-vector [data-do=osMin]')||target||document.querySelector('.pc-controls [data-do=osMin]');
  }
  if(target!==suggested)suggested?.classList.remove('ux-next');
@@ -420,18 +433,19 @@ function track(z){
    parent.insertBefore(task,os?$('pc-cash'):null);
    (os?$('monitor'):$('hud')).append(list);
  }
- const count=(ch.index+1)+'/'+ch.steps.length;
+ task.classList.toggle('plan-task',!!plan);
+ const count=plan?plan.progress.match(/\d+\/\d+/)?.[0]||((plan.index+1)+'/'+plan.steps.length):(ch.index+1)+'/'+ch.steps.length;
  const esc=TycoonUI.esc;
- const hint=os&&!['computer','shop'].includes(ui.panel)&&target?'Задачи':ch.goal;
- const label='<i></i><span>'+esc(hint)+'</span><strong>'+count+'</strong>';
+ const hint=plan?plan.short:os&&!['computer','shop'].includes(ui.panel)&&target?'Задачи':ch.goal;
+ const label='<i></i><span>'+esc(hint)+'</span><strong>'+esc(count)+'</strong>';
  if(task.dataset.value!==label){task.innerHTML=label;task.dataset.value=label}
- task.title='Задачи · '+ch.title;
+ task.title=plan?plan.title:'Задачи · '+ch.title;
  task.setAttribute('aria-expanded',String(!!ui.tasks));
  list.hidden=!ui.tasks;
  if(list.hidden)return;
  const spot=targetFor(visualTarget());
  list.classList.toggle('task-left',!!spot&&spot.x>innerWidth/2);
- const content='<header><b>'+esc(ch.title)+'</b><button data-do="tasks" aria-label="Свернуть">×</button></header>'+
+ const content=plan?PlanUI.checklist(plan):'<header><b>'+esc(ch.title)+'</b><button data-do="tasks" aria-label="Свернуть">×</button></header>'+
    '<ol>'+ch.steps.map((step,i)=>'<li class="'+(step.done?'passed':ch.index===i?'current':'')+'"><b>'+
      (step.done?'✓':i+1)+'</b>'+esc(step.title)+'</li>').join('')+'</ol>'+
    (ch.detail?'<p>'+esc(ch.detail)+'</p>':'');
@@ -546,8 +560,20 @@ function studioAction(key,arg){
  showPanel(R.stats(s));
  return true;
 }
-function action(key,arg,t){
+function action(key,arg,t,fromPlan=false){
  if(!s||external||portrait||!key)return;
+ if(key==='companyFocus'){
+   const err=R.act(s,key,arg);
+   if(err){toast(err);return}
+   save();play('tap');paint();return;
+ }
+ if(fromPlan){
+   ui.tasks=false;
+   if(key==='cart'){play('tap');open('shop',4);return}
+   if(key.startsWith('ai')&&ui.panel!=='company')open('company',1);
+   if(key==='aiShiftJob')TycoonUI.open(s,ui,12);
+   if(key==='aiForAudience')TycoonUI.open(s,ui,11);
+ }
  if(key==='tasks'){ui.tasks=!ui.tasks;play('tap');track(R.stats(s));return}
  if(key==='parkInspect'&&ui.panel==='rig'&&s.rigs[arg]){
    ui.parkIndex=arg;play('tap');paint();SiliconPark.reveal();return;
@@ -587,6 +613,9 @@ function action(key,arg,t){
    const before=s.cash,project=s.company.project;
    const error=TycoonUI.action(s,ui,key,arg,R.stats(s));
    if(error){toast(error);play('error');return}
+   if(fromPlan&&key==='aiClients'&&ui.tab===7&&Number.isInteger(arg)){
+     ClientJobs.action(s,ui,'aiTerritory',Math.min(2,s.company.clients?.level||0),R.stats(s));
+   }
    save(key!=='aiName');
    if(key==='aiBigSubmit'){
      const r=s.company.big.run,complete=r.step===3;
@@ -927,7 +956,7 @@ function input(){
      return;
    }
    const arg=el.dataset.arg||'';
-   action(el.dataset.do,/^\d+$/.test(arg)?Number(arg):arg);
+   action(el.dataset.do,/^\d+$/.test(arg)?Number(arg):arg,null,el.hasAttribute('data-plan'));
  });
  $('scene').addEventListener('wheel',e=>{
    e.preventDefault();
@@ -982,7 +1011,8 @@ function loop(){
  if(working&&s.company.shift?.stage!=='running'){
    const job=R.shifts(s),more=job.stage==='choice';
    save();prevCash=s.cash;play(more?'correct':job.success?'cash':'wrong');
-   if(ui.panel!=='company'||ui.tab!==12)toast(more?'Биржа · клиент просит ещё':'Биржа · итог смены');
+   const visible=ui.panel==='company'&&(ui.tab===12||more&&ui.tab===1&&!ui.aiReport)||more&&ui.panel==='computer';
+   if(!visible)toast(more?'Биржа · клиент просит ещё':'Биржа · итог смены');
    paint();
  }
  if(playing&&!live.id){

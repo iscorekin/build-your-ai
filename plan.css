@@ -1,0 +1,54 @@
+.company-plan,.plan-copy,.plan-widget{display:flex;flex-direction:column;gap:.72em;min-width:0}
+.company-plan{font-weight:500}
+.plan-heading,.plan-focus{display:flex;align-items:center;justify-content:space-between;gap:.4em}
+.plan-heading{align-items:flex-start}
+.plan-title{font-size:1.32em;letter-spacing:-.024em;line-height:1.12;color:#142d46}
+.plan-heading b{border-radius:8px;color:#075c55;background:#d0f4eb;white-space:nowrap;padding:.24em .5em;font-size:.9em}
+.plan-obstacle,.plan-reward{line-height:1.2}
+.plan-obstacle{color:#485a6a}
+.plan-reward{color:#026853;font-weight:690}
+.plan-focus{background:#e4edf4;border-radius:.86em;padding:.23em;gap:.12em}
+#panel.company .plan-path{flex:1;padding:.35em .23em;font-size:.88em;min-height:37px;box-shadow:none;border:0;background:transparent;color:#365272}
+#panel.company .plan-path.current{background:#18455e;color:white;box-shadow:0 1px 3px #14375730}
+.plan-others{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55em}
+#panel.company .plan-others button{font-size:.88em;border:1px solid #bdd0db;color:#174469;background:#f6fbfe;box-shadow:0 1px 1px #263b4819}
+#monitor #panel.company .plan-pending,#monitor #pc-status .plan-pending{display:flex;align-items:center;gap:.45em}
+#monitor #panel.company .plan-pending{background:#fff3d6;box-shadow:none;border:1px solid #ebd09f;font-size:.94em;color:#673b13;min-height:36px;padding:.4em}
+.plan-pending i{width:.68em;height:.68em;background:#f58733;flex:none;border-radius:50%}
+#pc-status:has(.plan-widget){width:min(41vw,20em)}
+#pc-status .plan-widget{gap:0}
+#pc-status .plan-action small{display:block;letter-spacing:0;text-transform:none;color:#ffdb83;font-size:1.03em}
+#pc-status .plan-action b{font-size:1.13em}
+#pc-dock #task.plan-task span{min-width:0;line-height:1.05;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#pc-dock #task.plan-task strong{flex:none}
+#pc-dock:has(.plan-task:not([hidden])) #pc-exit{min-width:max-content}
+#checklist button.plan-action,#checklist button.plan-pending{margin-top:.45em;font-size:.96em;width:100%;padding:.48em;min-height:34px;line-height:1.12}
+#checklist button.plan-action{color:#172837;background:#ffcb58}
+#checklist button.plan-pending{color:#fff;background:#23496a}
+@media(max-width:880px),(max-height:480px){
+ .company-plan,.plan-copy{gap:.52em}
+ .plan-title{font-size:1.2em}
+ .plan-others{gap:.45em}
+ #panel.company .plan-path{min-height:33px;font-size:.94em}
+ #panel.company .plan-others button{min-height:37px;padding:.42em}
+}
+@media(max-width:680px),(max-height:360px){
+ #pc-dock:has(.plan-task:not([hidden])) [data-arg]{min-width:36px}
+ #pc-dock #task.plan-task{padding-inline:.32em;gap:.3em}
+ #pc-dock #task.plan-task i{display:none}
+ #pc-dock:has(.plan-task:not([hidden])) #pc-cash{margin-right:.25em;font-size:.94em}
+ .company-plan{gap:.43em}
+ .plan-copy{gap:.32em}
+ .plan-obstacle,.plan-reward{font-size:.96em}
+ .plan-others{gap:.38em}
+ #panel.company .plan-others button{min-height:34px;padding:.3em}
+ #panel.company .plan-path,#monitor #panel.company .plan-pending{min-height:31px}
+}
+#checklist button.plan-action,#checklist button.plan-pending{border-radius:10px}
+.company-plan:not(:has(.plan-pending,.plan-others)){gap:1.12em}
+.company-plan:not(:has(.plan-pending)) .plan-copy{gap:.72em}
+@media(max-height:360px){
+ .ai-home.ai-planned .ai-monitor:has(.ai-line+.ai-line+.ai-line){gap:3px}
+ .company-plan:not(:has(.plan-pending,.plan-others)){gap:.82em}
+ .company-plan:not(:has(.plan-pending)) .plan-copy{gap:.56em}
+}
