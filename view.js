@@ -21,8 +21,8 @@ function createView(canvas){
  const hall=window.createHall(options),dock=window.createDelivery(options),city=window.SiliconDistrict.create(options,window.createCity(options));
  const utilities=window.SiliconPlant.create(options,window.createUtilities(options));
  let area='desk',width,height,back,deskRoom=-1,fans=[],props=[],targets=[],hand,cord,partMeshes=[];
- let dirty=true,distance,handSize,officeRendered=false;
- engine.onContextRestoredObservable.add(()=>{officeRendered=false});
+ let pendingDesk=false,dirty=true,distance,handSize,officeRendered=false;
+ engine.onContextRestoredObservable.add(()=>{officeRendered=false;pendingDesk=area==='desk'});
  function mesh(name,draw,mat=material){
    const m=new Model();draw(m);
    if(!m.pos.length)return null;
@@ -348,6 +348,7 @@ function createView(canvas){
  function build(s,ui){
    cam.mode=B.FreeCamera.PERSPECTIVE_CAMERA;
    const mode=ui.area;
+   pendingDesk=mode==='desk';
    const entering=area!==mode;
    area=mode;
    targets=[];fans=[];partMeshes=[];hand=null;cord=null;
@@ -409,6 +410,17 @@ function createView(canvas){
    engine.setHardwareScalingLevel(1/Math.min(devicePixelRatio||1,2,Math.sqrt(2450000/(width*height))));engine.resize();
  }
  function draw(s,t,dt){
+   // Fresh submeshes can have no ready draw calls yet. Keep the last
+   // complete frame until the whole replacement workbench can be drawn.
+   if(pendingDesk){
+     pendingDesk=false;
+     // Start compilation for every visible mesh in one pass, including
+     // child rotors. Inactive rooms and hidden templates must never block.
+     for(const m of scene.meshes){
+       if(m.isVisible&&m.isEnabled()&&m.subMeshes?.length&&!m.isReady(true))pendingDesk=true;
+     }
+     if(pendingDesk)return false;
+   }
    if(area==='office'&&!s.legacy){
      if(fullscreenOS.matches||officeRendered)return false;
      hall.update(s,t,dt);
@@ -425,7 +437,9 @@ function createView(canvas){
    if(!reduced.matches){
      for(const f of fans)f.rotation.z=t*8;
      if(snap&&!snap.obj.isDisposed()){
-       const u=Math.min(1,(performance.now()-snap.at)/256);
+       const now=performance.now();
+       snap.at??=now;
+       const u=Math.min(1,(now-snap.at)/256);
        snap.obj.scaling.setAll(1+Math.sin(u*Math.PI*2)*.121*(1-u));
        if(u===1)snap=null;
      }
@@ -436,11 +450,11 @@ function createView(canvas){
  let snap;
  function clickIn(slot){
    const obj=partMeshes.find(o=>o.k===slot)?.part;
-   if(obj)snap={at:performance.now(),obj};
+   if(obj)snap={obj};
  }
  resize();
  return {build,draw,resize,hall,city,utilities,moveHand,clickIn,refreshHall(){dirty=true},
-   loop:fn=>engine.runRenderLoop(fn),get targets(){return targets}};
+   loop:fn=>engine.runRenderLoop(fn),get pendingDesk(){return pendingDesk},get targets(){return targets}};
 }
 Object.assign(W,{createView,order,slotNames,cableNames,shelfSize});
 })();

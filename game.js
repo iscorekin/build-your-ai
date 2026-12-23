@@ -1019,7 +1019,7 @@ function loop(){
  if(ui.area==='city'&&view.city.index!==ui.city){
    ui.city=view.city.index;locationInfo();position();
  }
- if(frame++===2){
+ if(!view.pendingDesk&&frame++===2){
    $('boot').hidden=true;$('hud').hidden=false;
    P.ready();P.playing(true);
  }
