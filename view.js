@@ -108,7 +108,12 @@ function createView(canvas){
      }
      if(shown||r.wires[2*j]||r.wires[2*j+1]){
        const [a,b]=pos,side=j===2?1:-1;
-       const middle=r.wires[j*2]&&r.wires[j*2+1]?
+       const both=r.wires[j*2]&&r.wires[j*2+1];
+       const middle=both&&j===0?
+         [[-1.498,.192,-.66],[-.947,.117,-.785],[-.042,.117,-.77],[.76,.124,-.711],[1.842,.184,-.373],[1.824,.669,.301],[1.971,1.179,.601]]:
+        both&&j===1?
+         [[-1.704,.397,-.746],[-1.426,.124,-1.017],[-.588,.106,-1.126],[1.711,.106,-1.049],[2.731,.118,-.761],[2.916,.165,-.556]]:
+        both?
         [[a[0]+side*.26,.16,a[2]-.21],[(a[0]+b[0])*.5,.116,Math.min(a[2],b[2])-.38],[b[0],.24,b[2]-.2]]:
         [[x-.33,.106,z-.39],[x,.094,z-.503],[x+.33,.11,z-.39]];
        W.curve(m,[a,...middle,b],.049,c);
@@ -121,7 +126,7 @@ function createView(canvas){
    const kit=Rules.parts[r.id],manual=!!kit.bladePrice;
    const list=r.type==='pc'?s.tray:[];
    if(deskRoom!==s.room){
-     back?.dispose();back=mesh('workshop',m=>{W.workshop(m,s,false);W.surroundings(m)});props.pop();deskRoom=s.room;
+     back?.dispose();back=mesh('workshop',m=>{W.workshop(m,s,false);});props.pop();deskRoom=s.room;
    }
    back.setEnabled(true);
    const mon=[-2.946,.014,.375],net=[2.481,.046,.43],outlet=[2.219,1.349,1.154];
@@ -134,7 +139,7 @@ function createView(canvas){
      W.curve(m,[[outlet[0],outlet[1],outlet[2]+.09],[outlet[0]+.25,.23,outlet[2]+.34],[outlet[0]+.35,.092,1.54]],.041,ink);
      W.curve(m,[[mon[0]+.62,.197,mon[2]],[mon[0]+.92,.084,.94],[-1.22,.095,1.12],[-.85,.5,.67]],.039,ink);
      m.group(tx,ty,tz,0,yaw,0,o=>{
-       W.tower(o,on,server);
+       W.tower(o,on,server,r.parts,held);
        if(server){
          if(manual)bays(o,r,held==='blade');
          else for(let j=0;j<8;j++){
@@ -180,6 +185,9 @@ function createView(canvas){
    put(mesh('router',o=>W.router(o,r.wires[3])),net);
    if(on){
      for(const h of [.951,2.191])spinner(pc([1.57,h,0]),yaw-Math.PI/2,.515,mint);
+     if(!server&&r.parts.gpu&&held!=='remove-gpu'){
+       for(let i=0;i<W.fanCount(Rules.parts[r.parts.gpu]);i++)spinner(pc([-.702+.453*i,1.2,-.605]),yaw,.19,mint);
+     }
      if(!server&&held!=='remove-cooler')spinner(pc([-.27,2.03,-.679]),yaw,.329,Rules.parts[r.parts.cooler]?.air>300?mint:0x6ac4e5);
    }
    hot('terminal',[mon[0],1.29,mon[2]-.51],2.01,1.34,'Компьютер','computer');
@@ -206,7 +214,7 @@ function createView(canvas){
      const loose={cpu:[-.366,.113,-1.256,1.14,-.25,.99],
        cooler:[-1.49,.406,-.938,.34,.18,.95],ssd:[2.441,.152,-.695,1.21,-.19,1.13],
        psu:[.942,.351,-1.166,0,-.21,.94],ram:[-.47,.148,-1.288,1.42,1.71,1.1],
-       gpu:[.14,.262,-1.187,.45,.079,1]};
+       gpu:[.12,.369,-1.694,1.19,-.095,1.06]};
      if(width/height<1.28){
        loose.cooler=[-1.128,.331,-.814,.43,.21,.81];loose.ssd=[1.117,.14,-1.523,1.29,-.18,.83];
        loose.psu=[.32,.271,-.83,0,-.19,.73];
@@ -242,7 +250,7 @@ function createView(canvas){
  }
  function camera(){
    const door=area==='delivery';
-   distance=door?Math.max(7.26,4.36*height/width):Math.max(6.72,8.35*height/width);
+   distance=door?Math.max(7.26,4.36*height/width):Math.max(6.63,7.54*height/width);
    const h=door?1.25:1.18;
    cam.position.set(0,h+distance*.43,-distance);
    cam.fov=door?.82:.803;
@@ -252,7 +260,7 @@ function createView(canvas){
  function office(s){
    // A separate operator's desk. Leave the display surface to the interactive desktop.
    mesh('office',m=>{
-     W.workshop(m,s,false);
+     W.workshop(m,s,true);
      W.shell(m,0,.092,0,2.37,.15,1.22,.062,ink);
      W.shell(m,0,.57,.25,.67,1.16,.56,.057,0x96a3ad);
      W.shell(m,0,.111,-1.205,3.81,.167,1.316,.073,0xffefd4);
@@ -374,6 +382,7 @@ function createView(canvas){
        if(u===1)snap=null;
      }
    }
+   material.setFloat('time',reduced.matches?0:t);
    material.setVector3('eye',cam.position);scene.render();return changed;
  }
  let snap;

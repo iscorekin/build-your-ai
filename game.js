@@ -682,7 +682,7 @@ function startDrag(t,x,y,pointer){
  if(err){toast(err);return}
  ui.held=t.action==='take'?t.arg:t.id;
  drag={x,y,px:x,py:y,t,id:pointer,moved:false,dragging:true};
- play('pick');$('hint').hidden=true;
+ play('pick');$('hint').hidden=true;clearTimeout(toastTimer);$('toast').hidden=true;
  rebuild();
  view.moveHand(x,y,false);
 }

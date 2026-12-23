@@ -41,8 +41,8 @@ const rotor=(x,y,r,c)=>'<g color="'+c+'">'+use('fan','translate('+x+' '+y+') sca
 const screws=(w,h)=>[4,w-4].map(x=>[4,h-4].map(y=>circ(x,y,1.6,ink)+circ(x-.4,y-.4,.6,metal)).join('')).join('');
 const stripes=(x,y,n,w,h,c,d=6)=>path(repeat(n,i=>'M'+(x+i*d)+' '+y+'h'+w+'v'+h+'h-'+w+'Z'),c);
 function card(p) {
- const n=p.tf<4?1:p.tf<40?2:3,w=n===1?151:212;
- const i=variant(p),c=leds[i],caseColor=i%2?foil:paints[i];
+ const n=p.tf<4?1:p.tf<12?2:3,w=n===1?151:212;
+ const i=variant(p),c=leds[i],caseColor=p.tf>=40?'#21bfb0':n===3?'#396cee':n===2?'#ff9b16':'#fa5131';
  const side=path('M0 0 25-19H'+(w+25)+'L'+w+' 0Z',metal)+
    path('M'+w+' 0l25-19v79l-25 19z','#455779')+
    group('translate('+w+' 0) skewY(-37)',rect(5,8,15,65,ink,2)+stripes(6,10,4,2,60,steel,4))+
