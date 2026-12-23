@@ -289,3 +289,13 @@
  .ai-launch .ai-vector{gap:5px}
 }
 .ai-sales strong small{display:block;font-size:.58em;font-weight:600;letter-spacing:normal;color:#945314}
+.ai-update-name{min-width:0;overflow-wrap:anywhere}
+.ai-buttons button:has(.ai-update-name){flex:1.6}
+.ai-saving .ai-note{color:#006754;font-weight:700;margin-bottom:4px}
+.ai-saving .ai-bar{height:.72em}
+@media(max-height:355px),(max-width:655px){
+ .ai-home .ai-control:has(.ai-update-name){gap:5px;padding:7px 9px}
+ .ai-home .ai-monitor:has(.ai-product:nth-of-type(2)+.ai-link){gap:5px;padding:7px 9px}
+ #panel.company .ai-home .ai-monitor:has(.ai-product:nth-of-type(2)+.ai-link) .ai-product{padding:5px;min-height:3.5em}
+ .ai-home .ai-monitor:has(.ai-product:nth-of-type(2)+.ai-link) .ai-face{width:2.25em;height:2.25em}
+}

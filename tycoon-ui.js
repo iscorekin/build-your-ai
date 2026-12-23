@@ -153,6 +153,7 @@ function boostPC(s,z){
 const gearName=boost=>boost.ids.map(id=>id==='gpu8'?'Вектор 8':'ОЗУ '+Rules.parts[id].ram+' ГБ').join(' + ');
 const dollars=n=>'$'+Math.ceil(n).toLocaleString('ru-RU');
 const canDeal=s=>!s.room&&!s.legacy&&s.company.tech>=2;
+const updateName=p=>'<span class="ai-update-name">Обновить <bdi>«'+esc(p.name)+'»</bdi></span>';
 function dealGoal(s,z,p,update,alternatives,boost){
  const d=Rules.loftDeal(s),needNew=d.block==='second',needUpdate=d.block==='update';
  const invitation='Лофт за ИИ и '+dollars(d.cost);
@@ -166,7 +167,7 @@ function dealGoal(s,z,p,update,alternatives,boost){
  const dealButton=button(invitation,'loftDeal');
  let controls;
  if(needNew)controls=primary('Выпустить второй ИИ','aiNew')+actions(dealButton,button(update,'aiUpdate',p.id));
- else if(needUpdate)controls=primary('Обновить «'+esc(p.name)+'»','aiUpdate',p.id)+actions(dealButton,button('Новый ИИ','aiNew'));
+ else if(needUpdate)controls=primary(updateName(p),'aiUpdate',p.id)+actions(dealButton,button('Новый ИИ','aiNew'));
  else if(d.missing)controls=primary('Создать ещё ИИ','aiNew')+actions(dealButton,button(update,'aiUpdate',p.id));
  else controls=primary(invitation,'loftDeal')+alternatives;
  const gear=boost?button('ПК №'+(boost.index+1)+' · '+gearName(boost)+(boost.price?' за '+dollars(boost.price):' · Установить')+
@@ -200,6 +201,7 @@ function welcome(s){
    primary('Подключить ПК',Rules.reason(s,'connect')?'grid':'connect');
  return '<div class="ai-deal">'+split(left,right)+'</div>';
 }
+const secondPCPrice=s=>Rules.pcRecipe(s).reduce((n,id)=>n+Rules.parts[id].price,0);
 function goal(s,z,p,home=false){
  const c=s.company;
  if(c.project){
@@ -209,7 +211,8 @@ function goal(s,z,p,home=false){
  }
  if(s.room&&!z.tf&&!Rules.reason(s,'connect'))return note('Чтобы ИИ снова отвечали, подключи ПК.')+primary('Подключить ПК','connect');
  if(!p)return primary('Создать свой ИИ','aiNew');
- const update='Обновить до 1.'+(p.version+1);
+ const update=home&&z.company.streams.length>1?
+   updateName(p):'Обновить до 1.'+(p.version+1);
  if(home&&s.orders.length)return primary('Забрать заказ у ворот','delivery')+button(update,'aiUpdate',p.id);
  const unfinished=s.rigs.findIndex(r=>r.type==='pc'&&!r.on&&(!r.started||Rules.spec(r).error));
  if(home&&unfinished>=0)return primary('Открыть ПК №'+(unfinished+1),'select',unfinished)+button(update,'aiUpdate',p.id);
@@ -231,7 +234,14 @@ function goal(s,z,p,home=false){
     note('При текущем спросе '+boost.from+' → '+boost.to)+primary(label,'boostPC',boost.index)+alternatives;
  }
  if(s.rigs.length===1&&!s.orders.length&&live(c).length>=2){
-  const price=Rules.pcRecipe(s).reduce((n,id)=>n+Rules.parts[id].price,0);
+  const price=secondPCPrice(s);
+  if(price>s.cash&&!s.cart.length){
+   const missing=price-s.cash<1?'&lt; $1':dollars(price-s.cash);
+   const progress='<div class="ai-saving">'+note('Второй ПК · '+money(price)+' · не хватает '+missing)+
+     '<div class="ai-bar"><i style="width:'+Math.floor(100*s.cash/price)+'%"></i></div></div>';
+   return note('Второй ПК оставит больше мощности на ответы во время обучения.')+progress+
+     actions(primary(update,'aiUpdate',p.id),button('Новый ИИ','aiNew'));
+  }
   return note('Собери второй ПК. У твоих ИИ останется больше мощности во время обучения.')+
    (price&&!s.cart.length?primary('Заказать второй ПК за '+money(price),'buyPC'):primary('Собрать второй ПК','addRig'))+alternatives;
  }
@@ -308,7 +318,10 @@ function home(s,ui,z){
     '<strong>'+ (q.assisting?'В команде':earnings(q))+'<small>Отчёт ›</small></strong>','aiReport',p.id,'ai-product');
  }).join('');
  const drain=!c.project&&clearing(z.company.streams);
- const sum=title('Мои ИИ')+'<div class="ai-total">'+note(drain?'Временный доход':'Доход от ответов')+'<strong>'+earnings(z.company)+'</strong></div>';
+ // Compare the displayed tenths, leaving actual earnings untouched.
+ const rounded=z.company.streams.reduce((n,q)=>n+Number(q.income.toFixed(1)),0);
+ const approximate=items.length>1&&fmt(rounded)!==fmt(z.company.income);
+ const sum=title('Мои ИИ')+'<div class="ai-total">'+note(drain?'Временный доход':'Доход от ответов')+'<strong>'+(approximate?'≈':'')+earnings(z.company)+'</strong></div>';
  const portfolio=sum+(products||note('Здесь появятся твои работающие ИИ.'))+button('История версий','aiTab',3,'ai-link');
  const head=items[0],first=s.rigs[0];
  const upgraded=!c.project&&first.parts.gpu==='gpu4'&&first.on&&s.rigs.length===1&&(drain||own(c).length===1);
@@ -375,13 +388,17 @@ function render(s,ui,z){
  const first=!s.legacy&&c.tech<0;
  const jobs=unlocked(c)||p?.contract||s.legacy&&s.gen>=0;
  const atHome=!focus&&!first&&ui.tab===1;
+ // Don't round the balance up to the PC price before buying is possible.
+ const nearPrice=atHome&&!p&&s.rigs.length===1&&z.company.streams.length>1&&!s.cart.length&&!s.orders.length&&
+   !Number.isInteger(s.cash)&&Math.ceil(s.cash)===secondPCPrice(s);
+ const balance=nearPrice?'$'+fmt(Math.floor(s.cash*100)/100,2):money(s.cash);
  const body=ui.tab===4&&canDeal(s)?deal(s,ui,z):ui.tab===5&&s.room===1&&own(c).some(a=>a.sold)?welcome(s):
   focus?report(s,ui,z,focus):ui.tab===2&&jobs?mail(s,z):ui.tab===3?archive(s,ui,z):
   p&&ui.tab===0?TycoonProject.render(s,ui,z):home(s,ui,z);
  const nav=first?'':(!atHome?button('Мои ИИ','aiTab',1,'ai-nav'):'')+
    (atHome&&jobs?button('Заказы клиентов','aiTab',2,'ai-nav'):'');
  return '<header><h2 id="title">AI Tycoon</h2>'+nav+
-  (first?'<span class="ai-spacer"></span>':'<small>'+money(s.cash)+'</small>'+button(icon('shop'),'shop','','ai-store','Магазин'))+
+  (first?'<span class="ai-spacer"></span>':'<small>'+balance+'</small>'+button(icon('shop'),'shop','','ai-store','Магазин'))+
   button(icon('close'),'close','','close',s.room?'В зал':'В гараж')+'</header><article>'+body+'</article>';
 }
 window.TycoonUI={render,boostPC,action,open,button,primary,note,actions,split,title,version,latency,term,face,product,trend,esc,choice,allocation,contract,power,roster,teammate};
