@@ -87,35 +87,6 @@ function cube(p){
    (cool?repeat(17,i=>rect(0,i*6,54,3,metal)):rect(7,17,42,68,ink,3)+rect(8,21,40,12,c)+stripes(12,47,8,2,31,steel,4)))+
   (cool?repeat(6,i=>circ(35+16*i,-14,5,'#ca7f49')+circ(35+16*i,-16,4,'#ffbf77')):'')+face);
 }
-function tower(p){
- const c=p.id==='pc40'?'#ff9243':aqua;
- return group('translate(65 22) skewY(8)',path('M0 0 41-24H150L109 0Z',foil)+
-   group('translate(109 0) skewY(-30)',rect(0,0,41,120,metal)+rect(4,6,33,106,ink,3)+
-    group('scale(.68 1)',rotor(30,33,23,c)+rotor(30,85,23,c)))+
-   rect(0,0,109,120,'#deeaff',3)+rect(7,7,95,104,ink,2)+rect(13,13,78,67,steel,1)+
-   (p.id==='case'?rect(31,26,30,27,metal)+stripes(67,21,3,3,46,ink,6)+rect(22,65,38,4,ink):
-    rotor(40,37,24,c)+stripes(71,16,3,4,42,c)+rect(11,62,82,19,'#172541')+rect(24,67,64,5,c)+rect(12,87,52,21,steel))+
-   rect(7,110,95,4,foil)+screws(109,120));
-}
-function frame(){
- return group('translate(18 42) skewY(9)',path('M0 68 72 22H225L153 68V78H0Z',ink)+
-  repeat(6,i=>group('translate('+i*26+' 0)',path('M4 4 72-42H83L15 4Z',metal)+
-    path('M15 4 83-42V13L15 59Z',steel)+rect(4,4,11,55,ink)+rect(7,10,5,15,aqua)))+
-  group('translate(145 0) skewY(-34)',rotor(37,30,27,aqua))+
-  rect(0,1,5,74,foil)+rect(151,1,5,74,foil)+rect(0,0,156,4,metal)+rect(0,60,156,8,metal));
-}
-function rack(p){
- if(p.count>1)return group('translate(14 34) scale(.62)',repeat(4,i=>
-   use(p.id.slice(0,-2),'translate('+(i*81-69)+' '+(i*13-22)+')')));
- const liquid=p.type==='liquid',c=p.parts.gpu==='gpu6400'?'#f5b034':liquid?aqua:'#87a4ff';
- const server=group('skewY(9)',path('M0 0 40-23H119L79 0Z',steel)+
-   path('M79 0 119-23V99L79 122Z',ink)+rect(0,0,79,122,'#394c64',1)+rect(5,4,69,113,ink)+
-   (p.bladePrice?repeat(4,i=>group('translate(10 '+(10+i*26)+')',rect(0,0,59,23,'#0e1d2d')+
-     rect(0,20,59,3,steel)+rect(28,5,3,11,gold)+rect(24,9,11,3,gold))):
-     repeat(9,i=>group('translate(10 '+(8+i*12)+')',rect(0,0,59,9,'#485975')+stripes(3,2,7,3,5,ink)+rect(48,2,8,4,c))))+
-   (liquid?rect(5,7,3,107,c)+rect(71,7,3,107,'#775bff'):''));
- return group('translate(69 22)',server);
-}
 function cable(p){
  const power=p.id==='powerCable',body=power?'#263852':'#2368d8',light=power?'#637692':'#63b8ff';
  const loop='M49 90C43 16 145 1 174 39C218 95 112 142 78 94C48 50 136 11 165 54C195 102 92 121 93 76C93 48 135 45 148 63C167 92 207 73 209 94';
@@ -138,20 +109,32 @@ function hardware(p){
    case 'ram':return memory(p);
    case 'ssd':return drive();
    case 'cpu':return chip(p);
-   case 'kit':return p.type==='pc'?tower(p):p.type==='frame'?frame():rack(p);
  }
 }
 const art=new Map();
 function figures(ids){
  let defs='<g id="bl-fan">'+fan+'</g>';
  for(const id of ids){
-   if(R.parts[id].count>1)ids.add(id.slice(0,-2));
+   if(R.parts[id].slot==='kit')continue;
    if(!art.has(id))art.set(id,'<g id="bl-'+id+'">'+hardware(R.parts[id])+'</g>');
    defs+=art.get(id);
  }
  return '<svg class="bl-defs" aria-hidden="true"><defs>'+defs+'</defs></svg>';
 }
-const illustration=p=>'<svg class="bl-item" aria-hidden="true" viewBox="0 0 260 160">'+use(p.id)+'</svg>';
+// Match the assembled machine, including the actual number of occupied bays.
+function systemPhoto(r){
+ const id=r.id.replace(/x4$/,'');
+ if(r.type==='pc')return !r.parts?.gpu?'case':Number(r.parts.gpu.slice(3))>=40?'pc40':'pc4';
+ if(id.startsWith('chassis')&&r.blades){
+   return r.blades===4?id.replace('chassis','rack'):id+'-'+r.blades;
+ }
+ return id;
+}
+function illustration(p,rig){
+ if(p.slot!=='kit')return '<svg class="bl-item" aria-hidden="true" viewBox="0 0 260 160">'+use(p.id)+'</svg>';
+ const photo='<img decoding="async" draggable="false" alt="" src="hardware/'+(rig?systemPhoto(rig):p.id.replace(/x4$/,''))+'.webp">';
+ return '<span class="bl-item bl-system'+(p.count===4?' bl-bundle':'')+'" aria-hidden="true">'+photo.repeat(p.count)+'</span>';
+}
 const watts=x=>x>=1000?fmt(x/1000,2)+' кВт':x+' Вт';
 function detail(p) {
  if(p.slot==='cable')return p.id==='powerCable'?'От ПК к розетке':'От ПК к роутеру';
@@ -259,15 +242,15 @@ function catalogue(s,tab,ids,spotlight){
   '<div class="bl-products">'+items.filter(p=>p!==show).map(p=>product(s,p)).join('')+'</div>';
 }
 function resale(s,ids){
- const row=(p,title,sub,price,reason,action,arg)=>{
+ const row=(p,title,sub,price,reason,action,arg,rig)=>{
    ids.add(p.id);
-   return '<div class="bl-row">'+illustration(p)+'<div class="bl-row-name"><b>'+title+'</b>'+
+   return '<div class="bl-row">'+illustration(p,rig)+'<div class="bl-row-name"><b>'+title+'</b>'+
     '<small>'+(reason||sub)+'</small></div><button class="bl-buy'+(reason?' bl-off':'')+'" data-do="'+action+'" data-arg="'+arg+'">Продать · '+money(price)+'</button></div>';
  };
  const loose=[...new Set(s.bag)].map(id=>row(R.parts[id],R.parts[id].name,
    'На складе × '+s.bag.filter(x=>x===id).length,R.sellPrice(id),R.reason(s,'sell',id),'sell',id));
  const rigs=s.rigs.map((r,i)=>i?row(R.parts[r.id.replace(/x4$/,'')],rigName(r,i)+' · '+fmt(R.spec(r).tf)+' TF',
-   'Готово к продаже',R.sellPrice(r),R.reason(s,'sellRig',i),'removeRig',i):'');
+   'Готово к продаже',R.sellPrice(r),R.reason(s,'sellRig',i),'removeRig',i,r):'');
  return '<div class="bl-exchange">'+glyph('swap')+'<div><b>Верни 75% цены</b>'+
   '<span>Сними деталь или отсоедини все кабели от машины.</span></div></div>'+
   (loose.length||rigs.length>1?loose.join('')+rigs.join(''):'<div class="bl-empty">На столе пока нет свободных деталей.</div>');
@@ -328,6 +311,7 @@ window.shopPage=(s,ui)=>{
   '<article>'+content+'</article>'+(tab===4?checkout(s,bill):'');
 };
 window.shopPage.tabFor=tabFor;
+window.shopPage.systemPhoto=systemPhoto;
 window.shopPage.refresh=(panel,s,ui)=>{
  const balance=panel.querySelector('.bl-balance span');
  if(!balance)return false;

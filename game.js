@@ -9,8 +9,8 @@ let panelHTML='',layout='',last=0,clock=0,sinceSave=0,sinceTick=0,answersAt=0,pr
 const desktop=SiliconDesktop;
 const menus=['company','computer','terminal','shop','rig','pause','resetGame','help','thanks','exam','away','result','removeRig'];
 const keys={KeyT:'terminal',KeyB:'shop',KeyD:'delivery',KeyP:'grid',KeyC:'cooling',KeyH:'hall',KeyM:'pause',KeyW:'desk'};
-const stationNames={computer:'Компьютер',grid:'Электрощит',cooling:'Охлаждение',delivery:'Доставка',city:'Город'};
-const stationIcons={computer:'terminal',grid:'grid',cooling:'cooling',delivery:'delivery',city:'city'};
+const stationNames={computer:'Компьютер',grid:'Электрощит',cooling:'Охлаждение',delivery:'Доставка',city:'Город',demoDay:'Демо-день'};
+const stationIcons={computer:'terminal',grid:'grid',cooling:'cooling',delivery:'delivery',city:'city',demoDay:'demoDay'};
 const homeLabel=()=>['В гараж','В лофт','В серверную','В зал','В зал'][s.room];
 const play=(sound,step)=>SFX.play(sound,step);
 let paidUntil=0;
@@ -125,6 +125,7 @@ function showPanel(z,force=false){
    updateChildren(panel,template.content);
  }
  if(app)desktop.layout();
+ if(app==='rig'&&force)SiliconPark.reveal();
 }
 function open(key,tab){
  const was=manual;
@@ -141,6 +142,7 @@ function open(key,tab){
  manual=['pause','help','thanks','resetGame'].includes(key);
  if(was!==manual){P.playing(!manual&&!portrait);sound();last=performance.now()}
  ui.panel=key;ui.tab=tab||0;
+ if(key==='rig')ui.parkIndex=s.selected;
  if(key!=='shop')ui.clientKit=null;
  if(key==='company')TycoonUI.open(s,ui,tab);
  ui.cancel=-1;
@@ -165,6 +167,7 @@ function change(area){
 function rebuild(){
  ui.parcels=ui.area==='delivery'?SiliconGuide.parcels(s,ui):null;
  $('hud').dataset.area=ui.area;
+ $('hud').toggleAttribute('data-company',!!s.company&&!s.legacy);
  view.build(s,ui);
  layout='';paint(true);
 }
@@ -172,6 +175,15 @@ function physical(t){return t&&['take','takeBlade','plug','remove','pull'].inclu
 function targetFor(id){return view.targets.find(t=>t.id===id)}
 function visualTarget(){
  if(ui.area==='hall'){
+   // When the company has several ways forward, point at the route offered by the visible button.
+   if(!s.legacy&&!$('agenda').hidden){
+     const action=$('agenda').dataset.do;
+     if(action==='movePanel')return 'city';
+     if(action==='demoDay'&&targetFor('demoDay'))return 'demoDay';
+     if(action==='delivery'&&targetFor('delivery'))return 'delivery';
+     if(action==='desk')return 'machine';
+     if(['company','loftDeal','demoDay','clients','aiContest','aiSite'].includes(action))return 'computer';
+   }
    if(mark==='movePanel')return 'city';
    if(mark==='shop'||mark==='terminal')return 'computer';
    if(mark==='repair')return 'repair';
@@ -208,9 +220,17 @@ function spots(){
      el.setAttribute('aria-label',(opened?'Забрать · ':'Открыть · ')+t.text);
      el.innerHTML='<span class="caption">'+t.text+'</span>';
    }
-   if(t.caption){
+   if(t.bench&&(t.id==='terminal'||t.id==='power')){
+     el.className='bench-key';
+     el.classList.toggle('next',visualTarget()===t.id);
+     el.innerHTML=icon(t.id);
+     if(t.id==='terminal')el.append(t.caption||stationNames.computer);
+     else el.setAttribute('aria-pressed',String(!!s.rigs[s.selected].on));
+   }else if(t.caption){
      const label=document.createElement('span');
-     label.className='switch-label';label.textContent=t.caption;el.append(label);
+     label.className='switch-label';label.textContent=t.caption;
+     if(t.overload)label.style.color='#ff8374';
+     el.append(label);
    }
    if(ui.area==='hall'&&stationNames[t.id]){
      el.className='station';
@@ -226,10 +246,11 @@ function position(){
    const el=t.el;
    if(!el)continue;
    el.style.left=t.x+'px';el.style.top=t.y+'px';el.style.width=t.width+'px';el.style.height=t.height+'px';
-   el.hidden=t.x+t.width*.5<0||t.x-t.width*.5>innerWidth||t.y<0||t.y>innerHeight;
+   el.hidden=!t.pinned&&(t.x+t.width*.5<0||t.x-t.width*.5>innerWidth||t.y<0||t.y>innerHeight);
    if(el.className==='station'){
-     el.hidden||=t.x<0||t.x>innerWidth;
+     el.hidden||=!t.pinned&&(t.x<0||t.x>innerWidth);
      if(el.hidden)continue;
+     el.toggleAttribute('data-pinned',!!t.pinned);
      const dx=t.labelX-t.x,dy=t.labelY-t.y;
      el.style.setProperty('--dx',dx+'px');
      el.style.setProperty('--dy',dy+'px');
@@ -297,7 +318,7 @@ function controls(){
  const mini=(label,action,arg='',cls='')=>button(label,action,arg,cls+(mark===action?' mark':''));
  let extra='';
  if(here){
-   extra=mini('−','zoom','out','zoom')+mini('＋','zoom','in','zoom');
+   extra=view.hall.focused?mini('Общий вид','overview'):mini('−','zoom','out','zoom')+mini('＋','zoom','in','zoom');
    if(s.rigs.length>1)extra+=mini('Машины','rig');
  }
  else if(a==='grid'&&view.utilities.pages>1)extra=mini('Линии '+(ui.linePage+1)+' / '+view.utilities.pages+' ›','lines');
@@ -385,7 +406,7 @@ function paint(force=false){
  let status='';
  if(s.fault||goal.alert)status=goal.text+' '+goal.value;
  else if(ui.area==='delivery'&&s.orders.length)status=goal.text+' · '+(goal.value||'Осталось '+s.orders.length);
- else if(ui.area==='desk'&&!s.legacy&&(!s.company.archive.length||mark in R.parts||mark==='slot'||mark==='power'||mark==='terminal'))status=goal.text;
+ else if(ui.area==='desk'&&!s.legacy&&(!s.company.archive.length||mark in R.parts||mark==='slot'||mark==='power'||mark==='terminal'||/^(plug|port)\d+$/.test(mark)))status=goal.text;
  else if(ui.area==='desk'&&!ui.held&&(visualTarget()==='hall'||mark==='shop'||mark.startsWith('remove-')))status=goal.text;
  else if(ui.area==='grid')status='Электрощит · '+rigName(s.rigs[s.selected],s.selected);
  else if(ui.area==='cooling')status='Охлаждение · '+fmt(z.watts/1000,2)+' / '+fmt(z.cooling/1000,2)+' кВт';
@@ -472,6 +493,16 @@ function studioAction(key,arg){
 }
 function action(key,arg,t){
  if(!s||external||portrait||!key)return;
+ if(key==='parkInspect'&&ui.panel==='rig'&&s.rigs[arg]){
+   ui.parkIndex=arg;play('tap');paint();SiliconPark.reveal();return;
+ }
+ if(key==='parkLocate'&&ui.panel==='rig'&&!R.act(s,'select',arg)){
+   save();play('pick');change('hall');view.hall.focus(arg);
+   view.refreshHall();controls();return;
+ }
+ if(key==='overview'){
+   play('tap');view.hall.focus(-1);view.refreshHall();controls();return;
+ }
  if(key==='loftDeal'){
    if(!R.loftDeal(s).available||s.company.tech<2)return;
    ui.bidOrigin=ui.area==='city'?'city':ui.aiReport;
@@ -750,7 +781,7 @@ function starterDrop(t,dest,x,y){
  if(!(t.arg==='gpu1'&&!r.started&&!s.company.archive.length||
       t.arg==='gpu4'&&r.parts.gpu==='gpu1'&&s.company.archive.length))return;
  const unit=dest.width/dest.w;
- const dx=(x-dest.x)/unit,dy=(y-dest.y)/unit-dx*.08;
+ const dx=(x-dest.x)/unit,dy=(y-dest.y)/unit+dx*(dest.bench?.16:-.08);
  if(Math.abs(dx)>1.14||dy< -1.62||dy>.53)return dy>.53&&dy<1.1&&Math.abs(dx)<1.1?'low':'outside';
  return 'board';
 }
@@ -843,7 +874,7 @@ function input(){
      const idx=view.hall.pick(x,y);
      if(idx===-2)action('addRig');
      else if(idx>=0||t?.id==='machine'){play('pick');action('select',idx>=0?idx:s.selected)}
-     else{view.hall.focus(-1);view.refreshHall()}
+     else{view.hall.focus(-1);view.refreshHall();controls()}
    }else if(t)action(t.action,t.arg,t);
  });
  document.addEventListener('pointercancel',()=>stopDrag());

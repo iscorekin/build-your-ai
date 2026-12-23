@@ -1,5 +1,7 @@
 (() => {
 const icons={
+ demoDay:'<path d="M29 44h6v10h-6zM21 55h22" stroke="#d6edff"/><rect x="4" y="9" width="56" height="36" rx="6" fill="#aed9ed"/><path d="M17 35v-7m10 7V23m10 12v-9m10 9V17" fill="none" stroke="#164c66" stroke-width="6"/>',
+ power:'<path d="M19 12a23 23 0 1 0 26 0M32 5v24" fill="none" stroke="currentColor" stroke-width="7"/>',
  city:'<path d="M7 54V24h17V9h18v20h15v25Z" fill="#80cff5"/><path d="M25 53V9h17v44Z" fill="#ffce67"/><path d="M14 31h4m-4 8h4m13-20h5m-5 9h5m-5 9h5m11 0h4m-4 8h4M4 55h56" stroke="#244864"/>',
  cooling:'<circle cx="32" cy="32" r="28" fill="#19374f"/><g fill="#69e9ff" stroke="none"><path id="fanblade" d="M31 31Q13 19 24 12Q40 4 40 16Z"/><path d="M33 31Q45 13 52 24Q60 40 48 40ZM33 33Q51 45 40 52Q24 60 24 48ZM31 33Q19 51 12 40Q4 24 16 24Z"/></g><circle cx="32" cy="32" r="6" fill="#e9f7ff"/>',
  cash:'<g transform="rotate(-12 30 32)"><rect x="5" y="19" width="54" height="36" rx="5" fill="#249366"/><rect x="5" y="12" width="54" height="35" rx="5" fill="#6af898"/><path d="M12 23q5 0 5-5h30q0 5 5 5v13q-5 0-5 5H17q0-5-5-5Z" fill="#3ec377" stroke="#238255" stroke-width="2"/><circle cx="32" cy="29" r="10" fill="#96ff9e" stroke="none"/><path d="M32 21v16m4-13q-9-3-8 2c0 4 9 2 8 6q0 4-8 2" stroke="#167448" fill="none" stroke-width="2.6"/></g>',

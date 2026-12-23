@@ -74,7 +74,7 @@
 #pc-dock button{
  position:relative;height:84%;border-radius:8px;min-width:var(--dock);padding:0 .8em;gap:.6em;
 }
-#pc-dock [data-arg=home] .pc-icon{background:transparent;box-shadow:none}
+#pc-dock [data-arg=home] .pc-icon{background:linear-gradient(145deg,#6ab6ff,#2c58d2)}
 #pc-dock [data-arg=home]{margin-right:.35em;padding:0}
 #pc-dock [data-arg=home] span{display:none}
 #pc-dock [data-arg=home]::before{content:'';position:absolute;right:-.32em;height:58%;width:1px;background:#ffffff38}
@@ -105,14 +105,14 @@
 #monitor #panel>header,#monitor #panel>.bl-browser{
  --icon:25px;min-height:44px;flex:none;cursor:grab;gap:10px;flex-wrap:nowrap;padding:0 0 0 13px;touch-action:none;
 }
-#monitor #panel>header{background:linear-gradient(#243753,#1a2a43);border-bottom:1px solid #859cbf40}
+#monitor #panel>header{background:white;border-bottom:1px solid #d9e3f1;color:#193258}
 #monitor #panel>header h2{
- flex:0 1 auto;padding:0;margin:0;position:static;clip-path:none;font-size:15px;font-weight:600;letter-spacing:-.01em;
+ flex:0 1 auto;padding:0;margin:0;position:static;clip-path:none;font-size:15px;font-weight:600;letter-spacing:-.01em;color:inherit;
  overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
 }
 #monitor #panel>header h2:before{content:none}
 #monitor #panel>header .ai-nav,#monitor #panel>header .ai-store{
- border:0;background:#ffffff14;color:white;box-shadow:none;font-weight:510;border-radius:7px;
+ border:0;background:#edf3fb;color:#30517e;box-shadow:none;font-weight:510;border-radius:7px;
  font-size:13px;min-height:32px;height:32px;
 }
 #monitor #panel>header .ai-nav{margin-left:8px}
@@ -126,7 +126,7 @@
 #monitor #panel button:focus-visible{outline-offset:-3px}
 #monitor #panel .bl-address{max-width:760px}
 #monitor #panel .pc-address{
- flex:1;max-width:33em;border-radius:6px;margin-left:auto;background:#101c31;color:#c5d6e8;padding:6px 12px;line-height:1.2;
+ flex:1;max-width:33em;border-radius:6px;margin-left:auto;background:#ecf2fa;color:#39587e;padding:6px 12px;line-height:1.2;
  font-size:13px;font-weight:460;letter-spacing:.012em;
 }
 
@@ -180,8 +180,9 @@
 #monitor #panel .ai-jobs button:first-of-type{background:#176666;color:white;border-color:#0c5b54}
 #monitor #panel .ai-jobs .ai-link{background:transparent;color:#39607f;border:0;box-shadow:none;font-weight:510}
 @media(hover:hover){
- #pc-apps button:hover,#pc-dock button:hover,#monitor #panel>header .ai-nav:hover,#monitor #panel>header .ai-store:hover,
- #monitor #panel .pc-controls button:hover{background:#ffffff24}
+ #pc-apps button:hover,#pc-dock button:hover{background:#ffffff24}
+ #monitor #panel>header .ai-nav:hover,#monitor #panel>header .ai-store:hover,
+ #monitor #panel .pc-controls button:hover{background:#dae6f5}
  #monitor #panel .bl-browser .pc-controls button:hover{background:#aebfd84d}
  #monitor #panel .pc-controls [data-do=osClose]:hover{background:#d95252;color:white}
  #pc-apps button:hover .pc-icon{translate:0 -2px}
@@ -256,3 +257,22 @@
  #pc-cash{margin-right:.3em}
  #monitor #panel>header .ai-store{display:none}
 }
+
+/* AI Studio. Blue messages come from the customer, mint from the model. */
+#monitor #panel.company{--ink:#183257;color:var(--ink);background:#fff}
+#monitor #panel.company .ai-control{background:white}
+#monitor #panel.company .wb-first .ai-monitor{
+ background:linear-gradient(150deg,#dff7f6,#e6eeff);color:var(--ink);
+}
+#monitor #panel.company .wb-first .ai-monitor .ai-note,
+#monitor #panel.company .wb-first .wb-owner span{color:#405e7d}
+#monitor #panel.company .wb-first .ai-monitor .ai-link{color:#006e65}
+#monitor #panel.company .wb .ai-ask{
+ background:linear-gradient(120deg,#3964df,#475bce);color:white;box-shadow:0 2px 3px #1a37871c;
+}
+#monitor #panel.company .wb .ai-ask b{color:#ecf0ff}
+#monitor #panel.company .wb .wb-raw{background:#fff0da;color:#273e60}
+#monitor #panel.company .wb .wb-raw b{color:#7d4527}
+#monitor #panel.company .wb-plan{border-color:#c9d8e9;color:var(--ink);box-shadow:0 2px 4px #1d3d7310}
+#monitor #panel.company .wb-selected{background:#e8faf6;border-color:#049780;box-shadow:inset 0 0 0 1px #049780}
+#monitor #panel.company .prime{background:linear-gradient(#ffdf6a,#ffbd38);border-color:#f3b338;color:#322509}

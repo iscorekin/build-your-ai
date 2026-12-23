@@ -231,7 +231,7 @@ function guide(s,ui,z){
    if(s.fault)return goal('Нет сети',held?'Вставь штекер в ПК':'Перетащи синий кабель',held?'port2':'plug2',0,0,time(s.deadline),true);
    return goal('Подключение',held?portNames[i]:['Перетащи чёрный кабель','Перетащи вилку в розетку','Перетащи синий кабель','Перетащи конец в роутер','Перетащи шланг подачи','Перетащи второй шланг'][i],held?'port'+i:'plug'+i,connected,r.wires.length);
  }
- if(z.watts>z.cooling||s.temp>=45)return goal('Перегрев',s.door?'Усиль охлаждение':'Открой ворота','cooling',0,0,Math.round(s.temp)+'°',true);
+ if(z.watts>z.cooling||s.temp>=45)return goal('Перегрев',s.door?'Усиль охлаждение':s.company&&!s.legacy?'Открой жалюзи':'Открой ворота','cooling',0,0,Math.round(s.temp)+'°',true);
  if(s.company&&!s.orders.length&&s.rigs.length>=2&&!s.fault){
    const required=boostParts(s,r);
    if(required.length&&required.every(id=>s.bag.includes(id))){

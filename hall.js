@@ -98,7 +98,7 @@ function createHall({scene,cam,material,model:Model}){
   // Keep the backdrop on the far plane even at a low angle in portrait.
   const g=new Model();
   g.face([[-2048,-.56,-2048],[2048,-.56,-2048],[2048,-.56,2048],[-2048,-.56,2048]],0);
-  g.make(scene,ground,'hall-base',root);
+  const backdrop=g.make(scene,ground,'hall-base',root);
   class Layer {
     constructor(name){
       this.name=name;
@@ -312,16 +312,30 @@ function createHall({scene,cam,material,model:Model}){
     return m.make(scene,material,'hall-add',root);
   }
   const add=addKey();
-  let bay,slotKey='',pads=[];
+  let bay,slotKey='',pads=[],workshop,fleet,deliveries=false;
   function vacancies(s){
     // One boxed row can reserve four bays. Ordered RAM and other loose parts
     // never use a bay, including after their cardboard box has been opened.
     const count=s.rigs.length;
     const next=s.orders.reduce((n,o)=>n+(Rules.parts[o.id]?.count||0),count);
-    const key=[p.room,count,next].join('/');
+    const key=[p.room,p.foundry,p.exhibit,count,next].join('/');
     if(key===slotKey)return;
     slotKey=key;
     remove(pads);
+    if(p.foundry||p.exhibit){
+      // A reservation is handled by the delivery app, not an additional box.
+      pads=[];
+      bay=p.slots[next];
+      if(bay){
+        // Show the badge at the roof line if the bay is behind a populated row.
+        const front=p.exhibit&&boxes3d[next-p.cols];
+        const y=front?bay.y+front.h:p.foundry&&next===2&&count<3?.19:bay.y+.428;
+        bay={...bay,y:y-.23};
+        add.position.set(bay.x,y,bay.z);
+      }
+      add.setEnabled(!!bay);
+      return;
+    }
     const L=new Layer('hall-reservations');
     const limit=min(p.slots.length,Rules.rooms[p.room].limit);
     for(let i=count;i<min(next,limit);i++){
@@ -348,7 +362,18 @@ function createHall({scene,cam,material,model:Model}){
   function placeKey(t){
     if(!bay)return;
     const {a,b,c,d,position,tangent}=pose;
-    add.position.y=bay.y+(p.desk?.89:bay.row?2.139:1.176)+.072*sin(t*3.8);
+    add.position.y=bay.y+(pose.px?.23:p.desk?.89:bay.row?2.139:1.176)+.072*sin(t*3.8);
+    if(pose.px){
+      // Pull the key toward the orthographic camera without changing its
+      // projection so a neighbouring chassis cannot hide the button.
+      const lift=p.exhibit?9:1.7;
+      add.position.x=bay.x+a*d*lift+b*pose.gap;
+      add.position.y+=c*lift;
+      add.position.z=bay.z-b*d*lift+a*pose.gap;
+    }else{
+      add.position.x=bay.x;
+      add.position.z=bay.z;
+    }
     const x=add.position.x-position.x,y=add.position.y-position.y,z=add.position.z-position.z;
     const depth=(-x*a+z*b)*d-y*c;
     if(depth<=0){
@@ -356,14 +381,29 @@ function createHall({scene,cam,material,model:Model}){
       return;
     }
     if(!add.isEnabled())add.setEnabled(true);
-    const px=canvas.clientHeight/(2*depth*tangent);
+    const px=pose.px||canvas.clientHeight/(2*depth*tangent);
     // Keep the badge legible from the overview, without covering neighbors
     // when inspecting the rack immediately beside the empty slot.
-    const size=min(92/px,clamp(36/px,.95,p.desk?1.17:1.54));
+    const size=p.foundry?clamp(30/px,.465,.75):p.exhibit?clamp(31/px,.45,2.3):min(92/px,clamp(36/px,.95,p.desk?1.17:1.54));
     add.scaling.setAll(size);
     add.rotation.set(tilt,-yaw,0);
     pose.key={x:canvas.clientWidth/2+(x*b+z*a)*px,
       y:canvas.clientHeight/2-((-x*a+z*b)*c+y*d)*px,r:.535*px*size};
+    if(!p.foundry&&marked){
+      // At the largest floor plans the next bay can be narrower than a finger.
+      // Slide only the floating control along camera-right, keeping its depth.
+      const u=marked.x-position.x,v=marked.y+marked.h*.72-position.y,w=marked.z-position.z;
+      const scale=pose.px||canvas.clientHeight/(2*tangent*((-u*a+w*b)*d-v*c));
+      const dx=pose.key.x-(canvas.clientWidth/2+(u*b+w*a)*scale);
+      const dy=pose.key.y-(canvas.clientHeight/2-((-u*a+w*b)*c+v*d)*scale);
+      const gap=pose.key.r+16;
+      if(Math.abs(dy)<gap&&Math.abs(dx)<gap){
+        const shift=(dx<0?-gap:gap)-dx;
+        add.position.x+=b*shift/px;
+        add.position.z+=a*shift/px;
+        pose.key.x+=shift;
+      }
+    }
   }
 
   let p,roomKey='',shell=[],rows=[],boxes3d=[],selected=0,marked;
@@ -376,6 +416,52 @@ function createHall({scene,cam,material,model:Model}){
     const a=sin(yaw),b=cos(yaw),c=sin(tilt),d=cos(tilt);
     const box=boxes3d[focusIndex];
     const x=box?box.x:0, y=box?box.y+box.h*.55:p.h*(p.desk?.34:.275), z=box?box.z:0;
+    if(p.foundry||p.exhibit){
+      // The same orthographic camera, pivot and framing as the Cycles review.
+      const width=box?3.7:max(14.8,aspect*8.76);
+      // Always fit the rear corner while orbiting. Explicit zoom may crop it.
+      const span=2*((a+b)*p.w*c+(p.h-1.315)*d)+.08;
+      let height=max(width/(aspect*zoomLevel),box?0:span/max(1,zoomLevel));
+      let centerY=1.315;
+      if(p.exhibit){
+        centerY=p.centerY??p.h*.46;
+        const vertical=2*((a*p.w+b*p.d)*c+max(centerY,p.h-centerY)*d);
+        const horizontal=2*(b*p.w+a*p.d);
+        const groupWidth=p.cols>5?6.4:5.8;
+        height=box?max(groupWidth/aspect,box.h+1.92)/zoomLevel:
+          max(horizontal/aspect,vertical)*(p.margin??1.05)/zoomLevel;
+      }
+      const px=canvas.clientHeight/height;
+      const target=box?new V(x,y,z):new V(0,centerY,0);
+      // Anchor magnification on the occupied floor. The first bank after a
+      // move is near the front edge, far from the centre of an empty hall.
+      if(!box&&p.exhibit&&marked&&zoomLevel>1){
+        const weight=1-1/(zoomLevel*zoomLevel);
+        target.x=marked.x*weight;
+        target.y+=(marked.y+marked.h*.55-centerY)*weight;
+        target.z=marked.z*weight;
+      }
+      const position=target.add(new V(a*d,c,-b*d).scale(p.exhibit?56:18));
+      root.scaling.setAll(1);
+      cam.position.copyFrom(position);cam.setTarget(target);
+      cam.mode=B.FreeCamera.ORTHOGRAPHIC_CAMERA;
+      cam.orthoTop=height/2;cam.orthoBottom=-height/2;
+      cam.orthoRight=height*aspect/2;cam.orthoLeft=-cam.orthoRight;
+      cam.getProjectionMatrix(true);
+      markerMeshes.arrow.rotation.set(tilt,-yaw,0);
+      markerMeshes.arrow.scaling.setAll(clamp(canvas.clientHeight*.049,24,39)/px);
+      // Separate the purchase key from the selection arrow on small screens.
+      const gap=p.foundry&&bay&&marked&&bay.x===marked.x?max(0,26/px-a*(bay.z-marked.z))*.5:0;
+      if(marked){
+        const lift=p.exhibit?9:0;
+        markerMeshes.arrow.position.x=marked.x-gap*b+a*d*lift;
+        markerMeshes.arrow.position.y=marked.y+marked.h+.18+c*lift;
+        markerMeshes.arrow.position.z=marked.z-gap*a-b*d*lift;
+      }
+      pose={a,b,c,d,position,aspect,px,gap};
+      placeKey(0);
+      return;
+    }
     // Fit the projected corners, including the tall back and left walls.
     const tangent=tan(.305);
     let distance=0;
@@ -403,50 +489,81 @@ function createHall({scene,cam,material,model:Model}){
     const mobile=canvas.clientWidth<canvas.clientHeight;
     yaw=mobile?.27:p.desk?.41:.55;
     tilt=p.desk?(mobile?.63:.492):(mobile?.86:.74);
+    if(p.foundry){yaw=.8816;tilt=.4985}
+    if(p.exhibit){yaw=p.yaw??.65;tilt=p.tilt??.60}
     focusIndex=-1;
     zoomLevel=1;
   }
   // Cut away the foreground to see the front panel of a selected rear rack.
   function reveal(){
     const first=Math.floor(focusIndex/p.cols);
+    if(p.exhibit){
+      fleet.focus(first);
+      workshop.focus?.(first);
+    }
     rows.forEach(({meshes},row)=>meshes.forEach(mesh=>mesh.setEnabled(row>=first)));
   }
   function show(s){
-    if(!p||p.room!==s.room){
-      p=floorplan(s.room);
+    const featured=!!s.company&&!s.legacy&&s.room===0;
+    const location=s.company&&!s.legacy&&s.room>0&&window.SiliconFleet&&
+      (s.room===1?window.SiliconLoft:window.SiliconFacilities);
+    if(!p||p.room!==s.room||!!p.foundry!==featured||!!p.exhibit!==!!location){
+      workshop?.dispose();workshop=null;
+      fleet?.dispose();fleet=null;
+      backdrop.setEnabled(!location);
+      if(featured){
+        workshop=SiliconFoundry.mount(scene,root);
+        // Past the baked street the procedural ground is constant at 54% tint.
+        ground.setVector2('bounds',new B.Vector2(-20,-20));
+        ground.setVector3('tint',new V(.31,.29,.37));
+      }
+      if(location){
+        p=location.plan(s.room);
+        p.exhibit=true;
+        if(p.slots.length!==Rules.rooms[s.room].limit)throw Error('Mismatched floor capacity');
+        workshop=location.mount(scene,root,p);
+        fleet=SiliconFleet.mount(scene,root,p);
+      }else p=featured?SiliconFoundry.plan():floorplan(s.room);
+      cam.mode=B.FreeCamera.PERSPECTIVE_CAMERA;
       orient();
       remove(shell);
       rows.forEach(r=>remove(r.meshes));
       rows=[];
       roomKey='';
     }else if(pose&&focusIndex<0&&(pose.aspect<1)!==(canvas.clientWidth<canvas.clientHeight))orient();
-    const key=[s.room,s.room===4?s.gen:0,s.door,s.coolers,s.lines.length,s.tripped.join(),
-      s.rigs.some(r=>r.on&&!s.tripped[r.line]),min(4,s.orders.filter(o=>o.left<=0).length)].join('/');
-    if(key!==roomKey){
-      remove(shell);
-      shell=architecture(p,s);
-      roomKey=key;
+    if(p.foundry||p.exhibit){
+      deliveries=!!s.orders.length;
+      workshop.show(s);
+      boxes3d=p.exhibit?fleet.show(s):s.rigs.map((r,i)=>({...p.slots[i],h:.731}));
+    }else{
+      const key=[s.room,s.room===4?s.gen:0,s.door,s.coolers,s.lines.length,s.tripped.join(),
+        s.rigs.some(r=>r.on&&!s.tripped[r.line]),min(4,s.orders.filter(o=>o.left<=0).length)].join('/');
+      if(key!==roomKey){
+        remove(shell);
+        shell=architecture(p,s);
+        roomKey=key;
+      }
+      // No WebGL allocations on a selection-only change.
+      for(let row=0;row<p.rows;row++){
+        const offset=row*p.cols;
+        const rack=s.rigs.slice(offset,offset+p.cols);
+        const shape=JSON.stringify(rack.map(r=>[r.type,r.on&&!s.tripped[r.line],r.parts,r.wires,r.blades]));
+        if(rows[row]?.key===shape)continue;
+        if(rows[row])remove(rows[row].meshes);
+        const L=new Layer('hall-row-'+row);
+        rack.forEach((r,col)=>{
+          const i=offset+col;
+          const build=r.type==='pc'||r.type==='frame'?computer:cabinet;
+          boxes3d[i]=build(L,p.slots[i],{...r,on:r.on&&!s.tripped[r.line]&&r.wires.every(Boolean)});
+        });
+        rows[row]={key:shape,meshes:L.bake()};
+      }
+      boxes3d.length=s.rigs.length;
     }
-    // No WebGL allocations on a selection-only change.
-    for(let row=0;row<p.rows;row++){
-      const offset=row*p.cols;
-      const rack=s.rigs.slice(offset,offset+p.cols);
-      const shape=JSON.stringify(rack.map(r=>[r.type,r.on&&!s.tripped[r.line],r.parts,r.wires,r.blades]));
-      if(rows[row]?.key===shape)continue;
-      if(rows[row])remove(rows[row].meshes);
-      const L=new Layer('hall-row-'+row);
-      rack.forEach((r,col)=>{
-        const i=offset+col;
-        const build=r.type==='pc'||r.type==='frame'?computer:cabinet;
-        boxes3d[i]=build(L,p.slots[i],{...r,on:r.on&&!s.tripped[r.line]&&r.wires.every(Boolean)});
-      });
-      rows[row]={key:shape,meshes:L.bake()};
-    }
-    boxes3d.length=s.rigs.length;
     vacancies(s);
     selected=s.selected;
     marked=boxes3d[selected];
-    markerMeshes.frame.setEnabled(!!marked);
+    markerMeshes.frame.setEnabled(!!marked&&(!p.foundry||s.rigs.length>1));
     markerMeshes.arrow.setEnabled(!!marked);
     if(marked){
       const {x,y,z,w,h,d}=marked;
@@ -460,6 +577,7 @@ function createHall({scene,cam,material,model:Model}){
     aim();
   }
   function hide(){
+    if((p?.foundry||p?.exhibit)&&root.isEnabled())cam.mode=B.FreeCamera.PERSPECTIVE_CAMERA;
     root.setEnabled(false);
   }
   function update(s,time){
@@ -470,16 +588,17 @@ function createHall({scene,cam,material,model:Model}){
       aim();
     }
     const t=reduced.matches?0:time;
-    led.setFloat('time',t);
+    led.setFloat('time',t);workshop?.update(t);fleet?.update?.(t);
     placeKey(t);
     if(marked){
-      markerMeshes.arrow.position.y=marked.y+marked.h+.18+.074*sin(t*4);
+      markerMeshes.arrow.position.y=marked.y+marked.h+.18+.074*sin(t*4)+(p.exhibit?pose.c*9:0);
     }
   }
   function drag(dx,dy){
     if(!p)return;
-    yaw=clamp(yaw-dx*2/max(340,canvas.clientWidth),.025,1.49);
-    tilt=clamp(tilt+dy*1.7/max(340,canvas.clientHeight),.37,1.28);
+    // Both benches must stay selectable, even at the ends of the orbit.
+    yaw=clamp(yaw-dx*2/max(340,canvas.clientWidth),p.foundry?.5:p.exhibit?.32:.025,p.foundry?1.15:p.exhibit?1.16:1.49);
+    tilt=clamp(tilt+dy*1.7/max(340,canvas.clientHeight),p.foundry?.45:p.exhibit&&p.room>1?.46:.37,p.foundry?1:p.exhibit?1.42:1.28);
     aim();
   }
   function zoom(factor){
@@ -492,7 +611,7 @@ function createHall({scene,cam,material,model:Model}){
     if(!boxes3d[index]||index===focusIndex)orient();
     else {
       focusIndex=index;
-      yaw=min(.435,yaw);
+      yaw=p.foundry?yaw:min(.435,yaw);
       tilt=max(.39,min(.535,tilt));
       zoomLevel=1;
     }
@@ -505,19 +624,26 @@ function createHall({scene,cam,material,model:Model}){
     const {a,b,c,d,position,tangent,aspect,key}=pose;
     const nearKey=key?Math.hypot(x-key.x,y-key.y):Infinity;
     if(key&&nearKey<=key.r)return -2;
-    const u=(x*2/canvas.clientWidth-1)*aspect*tangent, v=(1-y*2/canvas.clientHeight)*tangent;
-    const dir=[b*u-a*c*v-a*d,d*v-c,a*u+b*c*v+b*d];
-    const origin=[position.x,position.y,position.z];
+    let dir,origin;
+    if(p.foundry||p.exhibit){
+      const dx=(x-canvas.clientWidth/2)/pose.px,dy=(canvas.clientHeight/2-y)/pose.px;
+      dir=[-a*d,-c,b*d];
+      origin=[position.x+b*dx-a*c*dy,position.y+d*dy,position.z+a*dx+b*c*dy];
+    }else{
+      const u=(x*2/canvas.clientWidth-1)*aspect*tangent, v=(1-y*2/canvas.clientHeight)*tangent;
+      dir=[b*u-a*c*v-a*d,d*v-c,a*u+b*c*v+b*d];
+      origin=[position.x,position.y,position.z];
+    }
     let chosen=-1, best=Infinity;
     for(let pass=0;pass<2&&chosen===-1;pass++)for(let index=0;index<boxes3d.length+(bay?1:0);index++){
       const vacant=index===boxes3d.length;
       if(pass&&nearKey<=22)return -2;
-      const box=vacant?{...bay,w:1.055,h:.16,d:1.166}:boxes3d[index];
+      const box=vacant?(p.foundry?{...bay,h:.39}:{...bay,w:1.055,h:.16,d:1.166}):boxes3d[index];
       const i=vacant?-2:index;
       if(Math.floor(index/p.cols)<Math.floor(focusIndex/p.cols))continue;
       const center=[box.x,box.y+box.h/2,box.z],half=[box.w/2,box.h/2,box.d/2];
       let lo=0,hi=Infinity;
-      const margin=pass?min(.45,position.subtract(new V(...center)).length()*tangent*26/canvas.clientHeight):0;
+      const margin=pass&&pose.px?min(.21,12/pose.px):pass?min(.45,position.subtract(new V(...center)).length()*tangent*26/canvas.clientHeight):0;
       for(let k=0;k<3;k++){
         const f=dir[k]||1e-9,mid=(center[k]-origin[k])/f,span=(half[k]+margin)/abs(f);
         lo=max(lo,mid-span);hi=min(hi,mid+span);
@@ -531,21 +657,23 @@ function createHall({scene,cam,material,model:Model}){
   function stations(){
     if(!pose||!root.isEnabled())return [];
     const {a,b,c,d,position,tangent,key}=pose;
-    const points=services(p),result=[];
+    const points=p.foundry?{...SiliconFoundry.points}:p.exhibit?{...p.points}:services(p),result=[];
+    if((p.foundry||p.exhibit)&&!deliveries)delete points.delivery;
     if(marked)points.machine=[marked.x,marked.y+marked.h*.72,marked.z];
     for(const [id,xyz] of Object.entries(points)){
       const x=xyz[0]-position.x,y=xyz[1]-position.y,z=xyz[2]-position.z;
       const depth=(-x*a+z*b)*d-y*c;
       if(depth<=0)continue;
-      const px=canvas.clientHeight/(2*tangent*depth);
-      result.push({id,px,x:canvas.clientWidth/2+(x*b+z*a)*px,
+      const px=pose.px||canvas.clientHeight/(2*tangent*depth);
+      result.push({id,px,dim:xyz[3],x:canvas.clientWidth/2+(x*b+z*a)*px,
         y:canvas.clientHeight/2-((-x*a+z*b)*c+y*d)*px});
     }
     if(key)result.push({id:'addRig',x:key.x,y:key.y,r:key.r});
     return result;
   }
   function pointToMachine(active){markerMeshes.arrow.setEnabled(!!marked&&active)}
-  return {show,hide,update,drag,zoom,focus,pick,stations,pointToMachine};
+  return {show,hide,update,drag,zoom,focus,pick,stations,pointToMachine,get focused(){return focusIndex>=0}};
 }
+Workshop.rowLength=room=>room===0?2:config[room][0];
 window.createHall=createHall;
 })();

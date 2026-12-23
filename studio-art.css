@@ -16,6 +16,13 @@
 #money strong{font-weight:655}
 #money i{display:none}
 #money small{font-weight:530;color:var(--sea);font-size:.61em;letter-spacing:-.015em}
+@media(max-width:960px){
+ #hud #money{
+   height:var(--u);min-width:82px;flex-direction:column;justify-content:center;align-items:flex-start;
+   padding-inline:10px;gap:2px;font-size:clamp(14px,2.65vw,18px);line-height:1.03;white-space:nowrap
+ }
+ #hud #money small{font-size:clamp(10px,1.94vw,13px)}
+}
 #meters{top:calc(var(--t) + var(--u) + 6px);padding:.43em .65em;font-size:clamp(12px,1.78vmin,16px);border-radius:9px}
 #meters span{gap:.24em}
 #meters.hot,#status.alert{background:#912e1f}
@@ -100,4 +107,65 @@ aside svg,#return svg{stroke-width:0}
 }
 @media(max-height:360px){
  #hud[data-area=desk] #status{height:30px;top:6px;font-size:12px}
+}
+
+/* Targets stay anchored in world space. Only the visible keys get ink. */
+#hud[data-area=desk] #spots .bench-key{
+ color:white;background:linear-gradient(#223e60,#162a45);border:1px solid #7191ad;
+ box-shadow:0 2px 0 #0a1c33,0 4px 8px #0c1f3850;border-radius:12px;
+ font-size:clamp(12px,1.95vh,17px);font-weight:540;gap:.45em;white-space:nowrap;
+}
+#hud #spots .bench-key svg{width:1.5em;height:1.5em;flex:none}
+#hud[data-area=desk] #spots .bench-key[data-spot=power]{
+ border-radius:50%;color:#dbedff;max-width:56px;max-height:56px;
+}
+#hud #spots .bench-key[data-spot=power][aria-pressed=true]{color:#5affc4}
+#hud[data-area=desk] #spots .bench-key.next{
+ background:linear-gradient(#ffe589,#ffbb36);color:#172f51;
+ border-color:#fff3c5;box-shadow:0 2px 0 #b3610c,0 3px 8px #10244970;
+}
+#hud #spots .bench-key:active{filter:brightness(.87)}
+#hud #spots .station .tag{min-height:38px}
+#hud #spots .station .tag.next{background:linear-gradient(#ffdf78,#ffba35);border-color:#fff4bf}
+#hud #spots .station .tag.next svg{animation:none}
+#hud #spots .station .tag.next svg:first-child{display:block}
+#hud #spots .station .tag.next svg+svg{display:none}
+#hud[data-area=desk] #status:not(.alert){
+ background:linear-gradient(#ffe788,#ffbf42);color:#162a45;border-color:#fff1ba;
+ box-shadow:0 2px 0 #b56b1b,0 4px 9px #221e3333;font-weight:620;
+}
+#hud[data-area=desk] #status:not(.alert)::before{background:#192e4c;width:.95em;height:1em}
+#hud[data-area=hall] #agenda{background:#172e4c}
+#hud[data-area=hall] #extra .zoom{min-width:40px;min-height:40px}
+@media(max-height:520px),(max-width:840px){
+ #hud #spots .station .tag{min-height:33px;font-size:11px}
+}
+#hud #spots .station[data-pinned] .tag{
+ width:clamp(138px,19vh,181px);height:clamp(40px,5.6vh,54px);justify-content:flex-start;
+}
+#hud #spots .station[data-pinned] .stem{opacity:0;transition:opacity .14s}
+#hud #spots .station[data-pinned]:focus-visible .stem{opacity:1}
+@media(hover:hover){
+ #hud #spots .station[data-pinned]:hover .stem{opacity:1}
+}
+@media(max-height:520px),(max-width:840px){
+ #hud #spots .station[data-pinned] .tag{width:112px;height:36px;padding:.34em .5em}
+}
+@media(max-height:520px) and (aspect-ratio < 2/1),(max-width:840px) and (aspect-ratio < 2/1){
+ #hud #spots [data-pinned]:is([data-spot=grid],[data-spot=cooling]) .tag{
+   width:40px;height:40px;padding:0;justify-content:center;font-size:0;
+ }
+ #hud #spots [data-pinned]:is([data-spot=grid],[data-spot=cooling]) .tag svg{width:23px;height:23px}
+}
+
+/* Keep the cost labels directly under the hardware buttons clear. */
+@media(max-height:520px),(max-width:840px){
+ #hud[data-company][data-area="cooling"] #meters{
+   left:auto;right:var(--r);top:calc(var(--t) + var(--u) + 6px);bottom:auto;
+   translate:none;display:grid;justify-items:stretch;padding:0 6px
+ }
+ #hud[data-company][data-area="cooling"] #meters button{
+   min-height:35px;padding:0;justify-content:flex-start;border-left:none;white-space:nowrap
+ }
+ #hud[data-company][data-area="cooling"] #meters button+button{border-top:1px solid var(--line)}
 }

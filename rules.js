@@ -577,7 +577,7 @@ function reason(s,action,arg) {
     case 'power':
       if(r.on) return '';
       if(s.tripped[r.line]) return 'Включи автомат линии '+(r.line+1);
-      if(s.temp>=45) return 'Открой ворота или добавь охлаждение';
+      if(s.temp>=45) return s.company&&!s.legacy?'Открой жалюзи или добавь охлаждение':'Открой ворота или добавь охлаждение';
       if(spec(r).error) return spec(r).error;
       if(missingCable(s,r))return 'Нужны кабели из магазина';
       if(!r.wires[0]||!r.wires[1]) return 'Подключи питание';
