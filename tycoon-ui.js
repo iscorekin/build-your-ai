@@ -390,7 +390,7 @@ function open(s,ui,tab){
  ui.tab=tab??(s.company.project?0:1);
  if(tab===6)DemoDay.open(s,ui);
  ui.aiReport=ui.aiStop=ui.aiBid=ui.aiSwitch=null;
- ui.aiManual=ui.aiConcept=ui.aiCancel=ui.aiTeam=false;
+ ui.aiPrevious=ui.aiDetails=ui.aiManual=ui.aiConcept=ui.aiCancel=ui.aiTeam=false;
  if(!ui.tab&&s.company.project)window.TycoonProject?.open?.(s,ui);
 }
 function action(s,ui,key,arg,z){
@@ -416,6 +416,7 @@ function action(s,ui,key,arg,z){
   case 'aiReroll':return Rules.act(s,key,arg);
   case 'aiLegacyShare':return Rules.act(s,'legacyShare',arg);
   case 'aiPoint':{
+   ui.aiPrevious=false;
    const i=Math.floor(arg/10),points=p.points.slice();
    const n=arg%10,delta=(points[i]===n?n-1:n)-points[i];
    const step=Math.sign(delta);

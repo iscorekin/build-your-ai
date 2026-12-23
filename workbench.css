@@ -126,3 +126,63 @@
  .wb:has(.ai-team) .ai-monitor .wb-talk :is(.ai-ask,.ai-reply){padding:.3em .48em;line-height:1.16}
  #panel.company .wb .ai-team{min-height:35px}
 }
+/* Compare answers on the monitor. The forecast always belongs to the
+   upcoming release, even while the old model is answering. */
+.wb-launch .ai-pair{grid-template-columns:minmax(0,47fr) minmax(0,53fr)}
+.wb-test,.wb-versions,.wb-metric,.wb-flow{display:flex;align-items:center;gap:.45em}
+.wb-test .ai-face{width:2.5em;height:2.5em}
+.wb-test bdi{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wb-test>b,#panel.company .wb-test .wb-rename{flex:1;min-width:0;display:flex;gap:.3em;justify-content:flex-start;align-items:baseline;text-align:left;font-size:1.08em;text-decoration:none;color:#fff}
+.wb-test small{color:var(--sea);font-weight:500;text-decoration:underline;text-underline-offset:.18em}
+.wb-versions{gap:.26em;flex:none}
+#panel.company .wb-versions button{min-width:3.35em;min-height:2.45em;padding:.3em .45em;box-shadow:none;border:1px solid #ffffff30;background:#315770;color:white}
+#panel.company .wb-versions .ai-on{background:#ffe28e;color:#152a40}
+.wb-launch .wb-talk .ai-reply.wb-past{background:#d2e0ed;color:#23415c}
+.wb-launch .wb-talk .wb-past b{color:#265078}
+#panel.company .wb-forecast{
+ display:flex;flex-direction:column;align-items:stretch;gap:.25em;padding:.6em .8em;color:#fff;
+ border:1px solid #589a9e70;border-radius:12px;background:#092638ad;box-shadow:none;text-align:left;
+ font-size:1em;line-height:1.14;font-weight:530
+}
+.wb-metric,.wb-flow{font-size:.88em;color:#d3e8f1;justify-content:space-between}
+.wb-metric u{color:var(--sea);text-underline-offset:.16em}
+.wb-flow{color:#fffcf0;flex-wrap:wrap;gap:.14em .4em}
+.wb-income{color:#77f4cc;font-size:1.44em;letter-spacing:-.025em}
+.wb-loss{color:#ffbf83}
+.wb-pressure{font-weight:610}
+.wb-launch .wb-verdict{flex-wrap:wrap}
+@media(max-height:450px),(max-width:750px){
+ .wb-launch .ai-monitor,.wb-launch .ai-control{gap:6px;padding:9px 11px}
+ .wb-launch .wb-talk{gap:.25em}
+ .wb-launch .wb-talk :is(.ai-ask,.ai-reply){padding:.43em .65em;line-height:1.19;max-width:100%}
+ .wb-launch .wb-talk b{display:inline;margin-right:.45em}
+ .wb-launch .wb-talk{font-size:.97em}
+ #panel.company .wb-forecast{padding:.43em .65em;gap:.15em}
+ .wb-income{font-size:1.28em}
+ .wb-launch .wb-pressure{line-height:1.12}
+}
+@media(max-height:355px),(max-width:655px){
+ .wb-launch .ai-pair{grid-template-columns:minmax(0,48fr) minmax(0,52fr)}
+ .wb-launch .wb-test .ai-face{display:none}
+ #panel.company .wb-test .wb-rename{font-size:1em;flex-direction:column;gap:0;padding:0}
+ .wb-test .wb-rename bdi{max-width:100%}
+ .wb-launch .ai-monitor,.wb-launch .ai-control{gap:4px;padding:6px 8px}
+ #panel.company .wb-launch .wb-forecast{padding:.3em .48em;gap:.12em}
+ .wb-launch .wb-talk :is(.ai-ask,.ai-reply){padding:.28em .42em;line-height:1.12}
+ .wb-launch .wb-talk{font-size:.95em}
+ .wb-launch .wb-metric,.wb-launch .wb-flow{font-size:.87em;letter-spacing:-.025em}
+ .wb-launch .wb-income{font-size:1.22em}
+ .wb-launch .wb-verdict{gap:.3em;font-size:.89em}
+ .wb-launch .wb-modes{gap:5px}
+ .wb-launch .wb-pressure{font-size:.87em}
+ .wb-launch .wb-verdict b{letter-spacing:-.02em}
+ .wb-launch .wb-test bdi{line-height:1.14}
+}
+@media(max-width:495px){.wb-launch .ai-pair{grid-template-columns:auto}}
+@media(max-height:355px),(max-width:655px){
+ .wb-launch .wb-update .ai-link{flex-basis:40%}
+ #panel.company .wb-launch .wb-update .prime{font-size:.96em;padding-inline:4px}
+ .wb-launch .wb-verdict .ai-warn{white-space:nowrap}
+ .wb-launch .ai-control:has(.wb-pressure){padding-block:5px;gap:4px}
+ .wb-launch .wb-pressure{line-height:1.08}
+}

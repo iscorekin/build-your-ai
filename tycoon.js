@@ -105,9 +105,9 @@ function helpers(s,tf){
 }
 // Each audience has a preference. The benchmark shifts a point if it
 // needs a different skill. Speed is also useful independently of the score.
-function evaluate(c,p){
+function evaluate(c,p,question=p){
  const tested=role(c,p)===0;
- const [,prompt,bad,short,good,key]=example(p);
+ const [,prompt,bad,short,good,key]=example(question);
  const target=[[3,2,1],[2,3,1],[2,1,3]][p.audience].slice();
  if(target[key]<3){
    const donor=target[key]===1?target.indexOf(2):p.audience;
@@ -124,7 +124,7 @@ function evaluate(c,p){
  // Match the benchmark to this brief. Two points can be the requested
  // level in one market and fall short in another.
  const full=current(p)?p.points[2]<2||score>=9&&!matches(p,3):score>=9||gap[key]<=0&&score>=8;
- const answer=score<=6?bad:current(p)&&matches(p,1)?D.contextAnswers[p.type*3+p.topic][sampleOf(p)]:full?good:short;
+ const answer=score<=6?bad:current(p)&&matches(p,1)?D.contextAnswers[p.type*3+p.topic][sampleOf(question)]:full?good:short;
  const insight=D.audiences[p.audience]+' '+D.discoveries[target.indexOf(Math.max(...target))]+' · '+D.topics[p.topic];
  const praise=answer===bad&&strong!==2?'Ответа нет, зато мем отличный.':D.praise[strong];
  const reviews=[praise,defect?defect+'. Нужна проверка.':missing&&score<10?D.criticism[weak]:
@@ -319,6 +319,36 @@ function launchUsers(s,p,score,prev){
  const inherited=prev?Math.max(0,prev.users-(feedback(s,prev)?.bonus||0))*.35:0;
  const base=Math.max(1,Math.min(220,Math.round(((16+score*3.4)*(1+Math.min(1.2,count*.1))*hype+inherited)*retention)));
  return Math.round(base*(role(c,p)===1?promotion:1))+(feedback(s,p)?.bonus||0);
+}
+// Price a launch at today's market, excluding temporary catch-up and training
+// on both sides. Keep the real archive for referrals and past helper effects.
+function forecast(s,p,tf){
+ if(!p||p.id||p.contract)return null;
+ const c=s.company,prior=recent(c,p);
+ if(p.version&&(!prior||prior.version!==p.version-1||prior.sold))return null;
+ const result=evaluate(c,p);
+ // Run both models on this question. Older editions keep their own response
+ // rules and, for an unchanged question, their original set of answers.
+ const old=prior&&evaluate(c,prior,example(prior)[1]===result.prompt?prior:p);
+ const release={...p,id:c.count+1,edition:32,active:true,age:0,queue:0,
+   users:launchUsers(s,p,result.score,prior)};
+ const live=c.archive.filter(a=>a.active).map(a=>({...a,queue:0}));
+ const others=live.filter(a=>a.line!==p.line);
+ const limited=q=>q.served+1e-7<q.demand;
+ function view(archive,service,v){
+   const z=stats({company:{...c,project:null,archive}},tf);
+   const q=z.streams.find(q=>q.id===service?.id);
+   return {active:!!q,users:q?service.users:0,demand:q?.demand||0,served:q?.served||0,
+     companyUsers:archive.reduce((sum,a)=>sum+a.users,0),
+     companyDemand:z.streams.reduce((sum,a)=>sum+a.demand,0),
+     companyServed:z.streams.reduce((sum,a)=>sum+a.served,0),
+     income:q?.income||0,tf:q?.tf||0,limited:!!q&&limited(q),companyIncome:z.income,
+     companyLimited:z.streams.some(limited),score:v?.score||0,ms:v?.ms||0,defect:v?.defect||'',
+     prompt:result.prompt,answer:v?.answer||''};
+ }
+ const before=view(live,prior,old),after=view([release,...others],release,result);
+ const crowded=others.some(a=>a.topic===p.topic&&a.audience===p.audience);
+ return {before,after,bonus:feedback(s,p)?.bonus||0,crowded,limited:after.companyLimited};
 }
 // Compare the same allocation, queues and market at the instant training
 // begins. Later events and changes in power cannot be inferred from a save.
@@ -541,7 +571,7 @@ function restore(s,raw){
  }
  return c;
 }
-const api={...D,rates,create,restore,demoBlock,request,feedback,helper,helpers,profession,team,compare,preview,quote,market,event,stats,tick,act};
+const api={...D,rates,create,restore,demoBlock,request,feedback,helper,helpers,profession,team,compare,forecast,preview,quote,market,event,stats,tick,act};
 if(typeof window!=='undefined')window.Tycoon=api;
 if(typeof module!=='undefined')module.exports=api;
 })();
