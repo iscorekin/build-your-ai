@@ -1052,6 +1052,88 @@ function forecast(s,p,tf){
  const crowded=others.some(a=>a.topic===p.topic&&a.audience===p.audience);
  return {before,after,bonus:feedback(s,p)?.bonus||0,crowded,limited:after.companyLimited};
 }
+// All suggestions share the same launch model as the custom editor. The
+// market can change a quote but never swaps a card under a player's finger.
+const canBrowse=(s,p)=>!!(!s.legacy&&s.company?.tech>=0&&p?.stage==='draft'&&!p.contract&&!p.version&&!p.id&&!p.revising);
+const styleOf=p=>modes.findIndex((_,i)=>matches(p,i));
+const reader=p=>D.readers[p.audience][(p.line+p.version)%3];
+const sameBrief=(a,p)=>!a.contract&&a.type===p.type&&a.topic===p.topic&&a.audience===p.audience;
+const exactStyle=(a,p)=>a.points.every((n,i)=>n===p.points[i]);
+function experience(s,p){
+ if(!p||p.contract)return [];
+ const facts=[];
+ for(const a of s.company.archive){
+   if(!sameBrief(a,p)||p.id&&a.id>=p.id)continue;
+   const v=evaluate(s.company,a);
+   facts.push({id:a.id,name:a.name,version:a.version,...edition(a),mode:styleOf(a),points:a.points.slice(),
+     score:a.score,ms:v.ms,reason:diagnosis(s.company,a,v),arch:a.arch||'',compressed:!!a.compressed});
+ }
+ return facts;
+}
+function diagnosis(c,p,v){
+ if(v.defect)return evaluate(c,{...p,fixed:true}).score===v.score?v.defect:p.duplicates?'Дубли отняли балл':'Потеря деталей снизила оценку';
+ if(p.compressed)return 'Сжатие отняло один балл';
+ if(p.choice==='rush'&&v.score<10)return 'Спешка стоила одного балла';
+ const gap=targetFor(p,example(p)[5]).map((n,i)=>n-p.points[i]);
+ if(v.score<10&&Math.max(...gap)>0){
+   return ['Не хватило логики для разбора','Не хватило внимания к деталям','Нужен более быстрый ответ'][gap.indexOf(Math.max(...gap))];
+ }
+ if(v.score<10)return 'Стоит уточнить решение';
+ if(Math.max(...gap)>0)return p.arch==='facts'?'Проверка фактов довела до 10':'Бонусы помогли получить 10';
+ return 'Навыки точно подошли к задаче';
+}
+const tips=['Дай больше очков логике','Удели внимание контексту','Добавь скорости','Попробуй баланс'];
+const styles=['Логика','Контекст','Скорость','Баланс'];
+function lesson(s,p,tf){
+ if(!p||p.contract)return null;
+ const c=s.company,v=evaluate(c,p),mode=styleOf(p),task=p.type*3+p.topic;
+ const steps=milestones(p),facts=experience(s,p);
+ const exact=facts.find(a=>exactStyle(a,p))||null;
+ const approach=p.arch==='facts'?'Сверю факты и объясню решение.':p.arch==='memory'?'Учту деталь из прошлого разговора.':
+   mode===-1?steps[2]+'.':sampleOf(p)?[steps[1],steps[0],steps[2],steps[2]][mode]+'.':D.methods[task][mode];
+ const note=mode===0?'Подробно, но дольше ждать':mode===1?'Больше деталей, дольше ждать':
+   mode===2?'Быстрее, но можно упустить детали':mode===3?'Поровну на три навыка':'Твой вариант распределения';
+ // An old report never attributes today's queue to its launch. A fresh
+ // check can separate a constrained PC from an answer quality issue.
+ const live=p.id?null:forecast(s,p,tf),limited=!!live?.after.limited;
+ const incoming=feedback(s,p),ask=request(s,p);
+ const target=incoming&&!incoming.met&&!p.id?incoming:ask;
+ const next=v.defect&&!p.id?'Исправь ошибку перед выпуском':target?tips[target.mode]:
+   limited?'Усиль ПК для очереди':'';
+ return {person:reader(p),prompt:v.prompt,approach,note,mode,ms:v.ms,experience:facts,exact,limited,
+   why:diagnosis(c,p,v),next,request:ask};
+}
+function idea(s,p,tf){
+ if(!canBrowse(s,p))return null;
+ const c=s.company,audience=p.audience,focus=example(p)[5],f=forecast(s,p,tf);
+ const before=f.before.totalIncome,after=f.after.totalIncome;
+ const prior=c.archive.find(a=>sameBrief(a,p));
+ const rival=c.archive.find(a=>a.active&&!a.contract&&a.topic===p.topic&&a.audience===p.audience);
+ const demo=s.room===1&&c.demo.best<3&&!c.demo.lines[focus]&&
+   !c.archive.some(a=>!c.demo.lines.includes(a.line)&&!demoBlock(a,focus));
+ const reason=f.crowded?'Твои ИИ поделят эту аудиторию':
+   demo?'Для демо пригодится '+D.skills[focus].toLowerCase():
+   market(s).topic===p.topic?'Спрос выше на 40% · '+market(s).name:
+   f.after.limited?'ПК не успеет ответить всем':
+   f.limited?'Часть ответов встанет в очередь':'ПК справится со спросом';
+ const mode=prior?styleOf(prior):-1;
+ const fact=prior?'Было: '+(styles[mode]||'Вручную')+' · '+prior.score+'/10':'';
+ return {type:p.type,topic:p.topic,audience,icon:p.icon,name:p.name,person:reader(p),prompt:f.after.prompt,
+   mode:focus,rate:rates[audience],reason,rival:rival?rival.name+' '+version(rival)+' · '+rival.score+'/10':'',experience:fact,delta:after-before,before,after,crowded:f.crowded,limited:f.limited};
+}
+function ideas(s,p,tf){
+ if(!canBrowse(s,p))return [];
+ const c=s.company;
+ return D.audiences.map((_,audience)=>{
+   // Alternate two authored briefs per audience. A repeat never requires
+   // a vacant niche. Occupancy only affects the forecast and its warning.
+   const prev=c.archive.find(a=>!a.contract&&a.topic===audience&&a.audience===audience);
+   const type=prev?1-prev.type:0,topic=audience;
+   const candidate={...p,type,topic,audience,icon:p.customIcon?p.icon:(audience+1)%D.icons.length};
+   if(p.autoName)candidate.name=defaultName(c,candidate);
+   return {...idea(s,candidate,tf),ideaId:audience};
+ });
+}
 function audiencePlans(s,p,tf){
  if(!p||p.id||p.contract||p.version||p.stage!=='draft'||s.company.tech<0)return [];
  return D.audiences.map((_,audience)=>{
@@ -1145,6 +1227,11 @@ function edit(s,p,arg){
  if(!arg||typeof arg!=='object')return 'Проверь параметры';
  const locked=p.contract||p.version||p.revising||c.tech<0;
  const next={};
+ if('ideaId' in arg){
+   if(locked||s.legacy||!int(arg.ideaId,3))return 'Выбери идею';
+   next.ideaId=arg.ideaId;
+ }else if(p.ideaId===-1&&Object.keys(arg).length)next.ideaId=3;
+ if(!locked&&!s.legacy&&'icon' in arg&&!('ideaId' in arg))next.customIcon=true;
  if('venue' in arg){
    if(s.room<1||s.legacy||p.contract||!int(arg.venue,2))return 'Проверь параметры';
    next.venue=arg.venue;
@@ -1204,6 +1291,7 @@ function act(s,key,arg,z){
      c.project=draft(c,key==='aiSign'||key==='aiPlanOrder'?offer:null,key==='aiUpdate'?product:null);
      if(key==='aiPlanOrder')Object.assign(c.project,{planning:true,previousShare:c.share});
      if(key==='aiNew'){
+       if(!s.legacy)c.project.ideaId=-1;
        c.project.autoName=true;
        c.project.name=defaultName(c,c.project);
      }
@@ -1271,6 +1359,8 @@ function act(s,key,arg,z){
        s.cash-=quote.cost;
      }
      delete p.autoName;
+     delete p.ideaId;
+     delete p.customIcon;
      delete p.planning;
      delete p.previousShare;
      p.total=p.left=work(c,p,s);
@@ -1377,7 +1467,12 @@ function restore(s,raw){
  for(const a of c.archive)if(current(a))a.reviews=reviewsFor({company:c},a,a);
  c.project=readProject(raw.project);
  if(c.project&&!c.project.contract&&!c.project.upgrade&&c.project.stage!=='event'&&raw.project.revising===true)c.project.revising=true;
- if(c.project?.stage==='draft'&&!c.project.contract&&!c.project.version&&c.tech>=0&&raw.project.autoName===true)c.project.autoName=true;
+ if(c.project?.stage==='draft'&&!c.project.contract&&!c.project.version&&c.tech>=0){
+   if(raw.project.autoName===true)c.project.autoName=true;
+   const i=raw.project.ideaId;
+   if(!s.legacy&&!c.project.revising&&raw.project.customIcon===true)c.project.customIcon=true;
+   if(!s.legacy&&!c.project.revising&&(i===-1||int(i,3)))c.project.ideaId=i;
+ }
  if(c.project&&!c.project.contract&&sold.has(c.project.line))c.project=null;
  if(c.project?.arch){
    const p=c.project,old=recent(c,p);
@@ -1414,7 +1509,7 @@ function restore(s,raw){
  }
  return c;
 }
-const api={...D,milestones,canRevise,willEvent,rates,generation,version,edition,subscriptions,subscriptionOffer,clients,clientPlan,clientStyle,festival,bid,peak,create,restore,demoBlock,request,feedback,reviews,helper,helpers,profession,team,compare,forecast,audiencePlans,connected,plan,preview,quote,orderPlan,market,event,stats,tick,act};
+const api={...D,ideas,idea,lesson,experience,milestones,canRevise,willEvent,rates,generation,version,edition,subscriptions,subscriptionOffer,clients,clientPlan,clientStyle,festival,bid,peak,create,restore,demoBlock,request,feedback,reviews,helper,helpers,profession,team,compare,forecast,audiencePlans,connected,plan,preview,quote,orderPlan,market,event,stats,tick,act};
 if(typeof window!=='undefined')window.Tycoon=api;
 if(typeof module!=='undefined')module.exports=api;
 })();

@@ -348,7 +348,7 @@ function chapter(s,ui,z=R.stats(s)){
  }
  if(s.rigs.length===1&&s.bag.includes('gpu4')&&!vector){ch.index=2;return bench()}
  if(p){
-   ch.index=!live.length?1:p.version?3:4;
+   ch.index=!live.length?1:Math.max(ch.index,p.version?3:4);
    if(!company||ui.tab!==0){
      if(company&&ui.tab===1)return point('Открой проект','','aiProject');
      return to('studio','Открой AI Studio');
@@ -361,6 +361,7 @@ function chapter(s,ui,z=R.stats(s)){
      if(window.Tycoon?.preview(s,p,z.company.tf).defect)return point('Исправь ошибку','Правка займёт немного времени.','aiFix');
      return point('Выпусти ИИ','За каждый ответ тебе будут платить.','aiRelease');
    }
+   if(p.ideaId===-1||ui.aiIdeas)return point('Выбери идею','Сравни три задачи или предложи свою.','','','.wb-cards');
    if(ui.aiConcept)return point('Выбери идею','Определи, кому будет помогать ИИ.','aiProject');
    if(c.tech<0&&!p.styleChosen)return point('Выбери стиль','Сравни два ответа.','','','.wb-style-choices');
    if(p.version&&!p.styleChosen&&!ui.aiManual&&window.Tycoon?.feedback(s,p))return point('Что исправляем?','Сравни стили с просьбой пользователя.','','','.wb-modes');

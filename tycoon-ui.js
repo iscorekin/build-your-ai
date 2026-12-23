@@ -137,8 +137,9 @@ function invitation(s,p,tf){
   if(index!==0||team.after.score!==team.before.score||team.before.defect){example=team;break}
  }
  if(!example)return jobs.size?button(icon('terminal')+'<span>Свои ИИ<small>Маркетологи не берут заказы</small></span>','aiTeam','','ai-team'):'';
+ const effect=!p.contract&&example.helper.index===0?'Ищет ошибки':teamEffect(example);
  return button(face(example.helper.icon)+'<span>Позвать ИИ в команду<small><bdi>'+esc(example.helper.name)+'</bdi> · '+
-   teamEffect(example)+'</small></span>','aiTeam','','ai-team');
+   effect+'</small></span>','aiTeam','','ai-team');
 }
 function teammate(s,p,z){
  const draft=p.stage==='draft'&&!p.revising;
@@ -147,7 +148,7 @@ function teammate(s,p,z){
  const team=T.team(s,p,tf),h=team.helper;
  if(!h)return '';
  const who='<bdi>'+esc(h.name)+'</bdi> '+version(h);
- if(draft)return button(face(h.icon)+'<span><b>Помогает '+who+'</b><small>'+teamEffect(team)+'</small></span>','aiTeam','','ai-team ai-helper');
+ if(draft)return button(face(h.icon)+'<span><b>Помогает '+who+'</b><small>'+(!p.contract&&h.index===0?'Ищет ошибки':teamEffect(team))+'</small></span>','aiTeam','','ai-team ai-helper');
  const stream=z.company.streams.find(k=>k.id===h.id);
  const working=p.stage==='training'&&stream?.assisting;
  const result=working?'Сервис на паузе · Очередь '+fmt(stream.queue,0):teamEffect(team,!!p.id);
@@ -286,6 +287,7 @@ function goal(s,z,p,home=false,actionable=false){
 
  if(c.project){
   const job=c.project;
+  if(job.ideaId===-1)return note('Для нового ИИ можно выбрать задачу или придумать свою.')+primary('Выбрать идею','aiProject')+update;
   if(job.planning)return note('Оценка заказа · '+esc(job.contract.client)+' · без таймера')+
     primary('Вернуться к расчёту','aiProject')+actions(button('К заказам','aiCancel'),update);
   const stage=job.stage==='training'?'Обучение · '+time(z.company.eta):job.stage==='ready'?'Проверить ответ':'Продолжить проект';
@@ -348,11 +350,11 @@ function report(s,ui,z,p){
  const c=s.company,q=z.company.streams.find(k=>k.id===p.id);
  const latest=!p.contract&&p===own(c).find(x=>x.line===p.line);
  const record=p.version?Math.max(...own(c).filter(a=>a.line===p.line).map(a=>a.score)):0;
- const firstLive=q&&!p.version;
+ const firstLive=q&&!p.version&&(s.legacy||c.count===1);
  const who='<bdi class="'+(firstLive?'ai-release-name':'ai-version-name')+'" title="'+esc(p.name)+'">'+
   (firstLive?'«'+esc(p.name)+'»':esc(p.name))+'</bdi>';
  const heading=p.contract?'Заказ · '+esc(p.contract.client):firstLive?
-   'Твой ИИ '+who+' '+(q.assisting?'в команде':q.served?'работает!':'на паузе'):who+' '+version(p);
+   'Твой ИИ '+who+' '+(q.assisting?'в команде':q.served?'работает!':'на паузе'):who+(q&&!p.version?'':' '+version(p));
  const request=!p.sold&&p.edition===32&&T.request(s,p),feedback=p.version&&T.feedback(s,p);
  const prior=previous(c,p),cue=releaseCue(s,p,prior,feedback);
  const impact=feedback?.bonus?'+'+feedback.bonus+' по рекомендации':
@@ -389,7 +391,12 @@ function report(s,ui,z,p){
  else if(q){
    const tech=ClientJobs.available(s)&&latest&&(!c.project||continuing&&c.project.stage==='draft');
    const launch=tech?button('<span>Новое </span><span>Поколение</span> '+((p.major||1)+1)+'.0 ›','aiTechnology',p.id,'ai-next-gen'):'';
-   right=(ClientJobs.available(s)?SubscriptionsUI.sales(p,q,launch):sales(p,q,z.company.streams.length>1))+goal(s,z,p,false,actionable);
+   const another=!s.legacy&&z.company.streams.length>1&&!c.project;
+   const total=another?'<div class="ai-port-result">'+note('Вся компания сейчас')+'<b>'+money(z.income)+'/с</b></div>':'';
+   const next=another&&actionable&&!s.room&&!s.orders.length&&s.rigs.length===1&&!upgrade(s,z)?
+    note(T.lesson(s,p,z.company.tf).why,'wb-why')+button('Создать ещё ИИ','aiNew','','ai-link'):
+    goal(s,z,p,false,actionable);
+   right=(ClientJobs.available(s)?SubscriptionsUI.sales(p,q,launch):sales(p,q,z.company.streams.length>1))+total+next;
  }
  else right=title('В архиве')+note('Эта версия больше не отвечает пользователям.')+
   (latest&&!c.project?primary('Выпустить обновление','aiUpdate',p.id):primary('Мои ИИ','aiTab',1));
@@ -465,7 +472,7 @@ function open(s,ui,tab){
  if(tab===10)ui.bpWho=null;
  if(tab===11)ui.aiSubscriber=ui.aiPrice=null;
  ui.aiReport=ui.aiReleased=ui.aiStop=ui.aiBid=ui.aiSwitch=ui.aiRequestSwitch=null;
- ui.aiChecking=false;
+ ui.aiChecking=ui.aiIdeas=false;
  ui.aiPrevious=ui.aiDetails=ui.aiManual=ui.aiConcept=ui.aiCancel=ui.aiTeam=ui.aiTechnology=false;
  if(!ui.tab&&s.company.project)window.TycoonProject?.open?.(s,ui);
 }
@@ -513,6 +520,17 @@ function action(s,ui,key,arg,z){
    return;
   case 'aiProject':open(s,ui);ui.aiChecking=p?.stage==='ready'||p?.stage==='event';break;
   case 'aiCheck':ui.aiChecking=true;break;
+  case 'aiIdeas':case 'aiIdea':case 'aiCustom':{
+   if(!p||!T.ideas(s,p,Rules.projectTF(s,z)).length)return;
+   if(key==='aiIdeas'){ui.aiIdeas=true;ui.aiConcept=false;ui.aiManual=false;break}
+   const next=key==='aiCustom'?{ideaId:3}:TycoonProject.selection(s,p,z,arg);
+   if(!next)return;
+   const err=Rules.act(s,'aiEdit',next);
+   if(err)return err;
+   open(s,ui);
+   ui.aiConcept=key==='aiCustom';
+   break;
+  }
   case 'aiTeam':ui.aiTeam=true;break;
   case 'aiConcept':ui.aiConcept=true;break;
   case 'aiReport':ui.aiReleased=null;ui.aiReport=arg;break;
@@ -561,14 +579,14 @@ function action(s,ui,key,arg,z){
     open(s,ui,key==='aiCancel'&&p?.planning?2:undefined);
     if(key==='aiRelease')ui.aiReleased=ui.aiReport=s.company.archive[0].id;
     if(key==='aiUpdate'&&compare)ui.aiPrevious=true;
-    if(key==='aiNew'){TycoonProject.suggest(s);ui.aiConcept=true}
+    if(key==='aiNew'&&s.company.project.ideaId!==-1){TycoonProject.suggest(s);ui.aiConcept=true}
    }else reset=false;
   }
  }
  if(reset)document.querySelector('#panel article')?.scrollTo(0,0);
 }
 function timeline(p,ui,release,s){
- const step=release?3:p.stage==='draft'?0:p.stage==='ready'&&(ui.aiChecking||s.room)?2:1;
+ const step=release?3:p.stage==='draft'?0:p.stage==='ready'&&ui.aiChecking?2:1;
  return '<div class="wb-stages">'+['Замысел','Обучение','Проверка','Выпуск'].map((name,i)=>
   '<span class="'+(i===step?'now':i<step?'done':'')+'">'+name+'</span>').join('')+'</div>';
 }

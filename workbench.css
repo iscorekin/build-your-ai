@@ -402,3 +402,121 @@
  .ai-sales:has(.ai-next-gen) strong{letter-spacing:-.025em}
 }
 @media(max-width:630px){.wb-estimate span{font-size:.93em}}
+
+/* An idea describes a market, not an order. Compare the three on one screen. */
+.wb-ideas{
+ --pad:clamp(9px,2.1vh,22px);min-height:100%;display:grid;align-content:center;
+ padding:var(--pad);gap:var(--pad);color:#19385b;background:linear-gradient(145deg,#eef8ff,#f5f2ff)
+}
+.wb-catalog,.wb-catalog-foot,.wb-person,.wb-change{display:flex;align-items:center;justify-content:space-between;gap:.55em}
+.wb-catalog-foot{font-size:.9em;color:#405775;font-weight:500}
+.wb-running{display:flex;min-width:0;white-space:nowrap;gap:.25em}
+.wb-running bdi,.wb-known{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.wb-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--pad)}
+#monitor #panel.company .wb-card{
+ --tint:#e7e5ff;--coat:#6150bf;display:grid;grid-row:span 5;grid-template-rows:subgrid;
+ text-align:left;grid-template-columns:minmax(0,1fr);gap:.64em;background:white;
+ padding:.92em;border-radius:16px;color:#1c3457;line-height:1.22;border:1px solid #bfd0e7;
+ box-shadow:0 3px 5px #24436113,0 3px 0 var(--tint) inset
+}
+#monitor #panel.company .wb-card:nth-child(2){--tint:#cff5ff;--coat:#1679a4}
+#monitor #panel.company .wb-card:nth-child(3){--tint:#ffe9cc;--coat:#b44b24}
+#monitor #panel .wb-card:is(:hover,:focus-visible){outline:2px solid var(--coat);outline-offset:-1px}
+.wb-person{justify-content:start;color:#425679;font-size:.86em;font-weight:480}
+.wb-person b{display:block;color:var(--ink);font-size:1.28em}
+.wb-reader{width:3.4em;height:3.4em;flex:none}
+.wb-card .wb-question{font-size:1.05em;font-weight:620;align-self:start;min-height:3.6em}
+.wb-card .wb-price{font-weight:600;color:#254776}
+.wb-known{font-size:.86em;color:#50637b;font-weight:480}
+.wb-change{border-top:1px solid #dbe3f0;padding-top:.52em;color:#036c5b;font-size:1.24em;font-weight:710}
+.wb-change.wb-loss{color:#a8321d}
+.wb-change b{color:var(--coat);background:var(--tint);border-radius:50%;width:1.38em;line-height:1.33;text-align:center}
+#monitor #panel.company .wb-catalog button{background:#fff;color:#214a87;border:1px solid #9eafd0;box-shadow:none}
+#panel.company .wb-business .ai-control>.ai-buttons .prime{flex-grow:2}
+@media(max-height:505px){
+ .wb-ideas{--pad:9px}
+ #monitor #panel.company .wb-card{gap:.45em;padding:.72em}
+ .wb-catalog .ai-title{font-size:1.22em}
+ #monitor #panel.company .wb-catalog button{min-height:35px;padding:.35em .75em}
+ #monitor #panel.company .wb-catalog-foot button{min-height:30px;padding:1px}
+ .wb-card .wb-question{font-size:1em}
+}
+@media(max-height:365px),(max-width:640px){
+ .wb-ideas{--pad:6px}
+ #monitor #panel.company .wb-card{gap:.28em;border-radius:12px;padding:.56em}
+ .wb-reader{width:2.72em;height:2.72em}
+ .wb-card .wb-question{font-size:.985em;letter-spacing:-.012em}
+ .wb-card .wb-price{font-size:.94em}
+ .wb-change{font-size:1.1em;padding-top:.32em}
+ .wb-known,.wb-catalog-foot{font-size:.87em;letter-spacing:-.02em}
+ #monitor #panel.company .wb-catalog button{min-height:30px;padding:.26em .56em}
+}
+#monitor #panel .wb-cards.ux-next{border-radius:15px;outline-width:2px;outline-offset:3px}
+.wb-outline .wb-intent,.wb-outline .wb-options,.wb-budget,.wb-learned{display:flex;justify-content:space-between;gap:.35em;align-items:center}
+.wb-outline .wb-intent{color:#daf1ff;font-size:.92em}
+.wb-budget,.wb-learned{font-size:.9em;line-height:1.16}
+.wb-learned{color:#325373}
+.wb-learned>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wb-learned>b,.wb-budget>b{white-space:nowrap}
+.wb-budget{padding:.55em .65em;border-radius:9px;background:#eef4fc}
+.wb-budget .wb-income{font-size:1.19em;color:#006455}
+#monitor #panel .wb-outline .ai-team{background:#f3f7ff13;border:1px solid #95bcd1aa;box-shadow:none;color:#effbff}
+#monitor #panel .wb-outline .ai-team small{color:#b4d9ea}
+#monitor #panel .wb-outline .ai-team.ai-helper{background:#defef1;color:#15453f}
+#monitor #panel .wb-outline .ai-team.ai-helper small{color:#155249}
+#panel.company .wb-outline .wb-test .wb-rename{flex-direction:column;gap:.18em}
+#panel.company .wb-outline .wb-test bdi{max-width:100%}
+.wb-outline .wb-talk{line-height:1.17}
+.wb-outline .wb-talk .ai-reply{align-self:stretch;max-width:100%}
+.wb-outline .wb-test b{min-width:0;flex:1;display:flex}
+#panel.company .wb-outline .wb-options button{min-height:30px;padding:2px 0}
+@media(max-height:490px){
+ #panel.company .wb-outline .ai-control{gap:6px;padding:8px 12px}
+ #panel.company .wb-outline .wb-modes button{min-height:38px;padding:.36em}
+ .wb-outline .wb-test .wb-rename{padding:0}
+ .wb-outline .wb-budget{padding:.36em .42em}
+ .wb-outline .ai-title{font-size:1.12em}
+}
+@media(max-height:365px),(max-width:640px){
+ .wb-ideas{padding-inline:11px}
+ #monitor #panel.company .wb-card{padding:.5em}
+ .wb-catalog-foot{gap:.27em}
+ .wb-catalog-foot>span+span{white-space:nowrap}
+ #panel.company .wb-business .wb-design .ai-buttons button{min-height:31px}
+ #panel.company .wb-business .ai-control>.ai-buttons button{min-height:35px}
+ #monitor #panel.company .wb-outline .ai-control{gap:4px;padding:5px 9px}
+ #monitor #panel.company .wb-outline .wb-modes button{min-height:33px;padding:3px 5px;font-size:.955em}
+ .wb-outline .ai-control .ai-feedback{font-size:.95em;padding:.3em .4em}
+ .wb-outline .wb-intent{font-size:.86em}
+ .wb-outline .wb-budget,.wb-outline .wb-learned{font-size:.88em}
+ .wb-outline .wb-budget{padding:.35em .42em}
+ .wb-outline .wb-budget .wb-income{font-size:1.08em}
+ #panel.company .wb-outline .wb-options button{min-height:26px}
+ #panel.company .wb-outline .wb-test .ai-face{display:block;width:2.2em;height:2.2em}
+ #panel.company .wb-outline .ai-monitor{gap:5px;padding:6px 9px}
+ #panel.company .wb-outline .ai-monitor .ai-link{font-size:.94em}
+ #panel.company .wb-outline .ai-monitor .wb-test .wb-rename{font-size:1.06em}
+ #panel.company .wb-outline .wb-intent .ai-link{min-height:25px}
+}
+.wb-evidence{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.86em;color:#3b486d;font-weight:600}
+#monitor #panel.company .wb-card{grid-row:span 6}
+.wb-outline .wb-talk .wb-past{background:#dbe5f3}
+#monitor #panel.company .wb-outline .wb-talk .wb-past b{color:#24496e}
+.ai-port-result{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:.6em .72em;border-radius:10px;background:#e8f3fb}
+.ai-port-result b{color:#095747}
+.wb-why{color:#284975;font-weight:600}
+.wb-power .ai-power-note bdi{display:inline-block;max-width:45%;overflow:hidden;vertical-align:bottom;text-overflow:ellipsis;white-space:nowrap}
+@media(max-height:365px),(max-width:640px){
+ #panel.company .wb-business .ai-control{gap:3px;padding-block:4px}
+ #panel.company .wb-business .wb-design{gap:3px}
+ #monitor #panel.company .wb-cards{column-gap:6px;row-gap:2px}
+ #monitor #panel.company .wb-card{row-gap:2px}
+ .wb-ideas{gap:5px}
+ .wb-catalog-foot{font-size:.85em}
+ .wb-evidence{font-size:.84em}
+ .ai-port-result{padding:.34em .52em}
+ #monitor #panel .wb-launch .wb-cancel{min-height:26px;padding:2px}
+}
+#monitor #panel .wb-outline .wb-modes.ux-next{outline:none}
+.ai-result .ai-mascot .ai-title:has(.ai-version-name){display:flex;gap:.27em;align-items:baseline}
+.ai-result .ai-mascot .ai-title .ai-version-name{max-width:100%;min-width:0}
