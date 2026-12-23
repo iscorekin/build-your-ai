@@ -44,7 +44,8 @@ function kit(id,name,type,price,gen,room,units,components,count=1) {
   part(id,name,'kit',price,{type,gen,room,units,parts:components,count});
 }
 kit('case','Пустой корпус','pc',80,0,0,1,{});
-// Retain identifiers for previously paid orders and installed machines only.
+// Keep the original identifiers and bundled cables for paid orders and rigs.
+// Only Demo Day winners can order another pc40.
 kit('pc4','ПК Вектор 4','pc',355,0,0,1,full(4,8,300,'cooler'));
 kit('pc40','ПК Вектор 40','pc',3100,2,0,1,full(40,32,850));
 parts.pc4.legacy=parts.pc40.legacy=true;
@@ -288,7 +289,7 @@ function hasFallback(s,exclude) {
     Math.min(...bySlot('gpu').map(id=>parts[id].watts));
 }
 function locked(s,item) {
-  if(!item||item.internal||item.legacy) return 'Недоступно';
+  if(!item||item.internal||(item.legacy&&!(item.id==='pc40'&&demoUnlocked(s)))) return 'Недоступно';
   if(technology(s)<item.gen) {
     if(s.company&&!s.legacy)return ['Выпусти свой первый ИИ','Выпусти обновление или запусти второй ПК',
       'Разрабатывай новый ИИ на двух ПК, пока работает твой сервис'][item.gen]||'Откроется в продолжении кампании';
@@ -390,7 +391,35 @@ function loftDeal(s) {
     c.tech<rooms[1].gen?'tech':active<2?'second':!products.length?'update':missing?'cash':'');
   return {available,price,credit:loftCredit,cost,missing,products,block,reason:moveReasons[block]||''};
 }
+const demoPrizes=Object.freeze([400,900,1800]);
+const demoAvailable=s=>!!s.company&&!s.legacy&&s.room===1;
+const demoUnlocked=s=>demoAvailable(s)&&s.company.demo?.best===3;
+const demoReasons={
+  unavailable:'Для показа нужен лофт',power:'Подключи и включи ПК',project:'Заверши проект или отмени его',
+  slot:'Выбери площадку',product:'Выбери работающий ИИ',grade:'Нужна оценка от 7/10',
+  busy:'Этот ИИ уже выступает здесь'
+};
+function demoDay(s) {
+  const available=demoAvailable(s),demo=available?s.company.demo:null;
+  const products=available?s.company.archive.filter(a=>a.active&&!a.sold&&!a.contract):[];
+  const block=!available?'unavailable':s.company.project?'project':stats(s).tf>0?'':'power';
+  const slots=Tycoon.skills.map((skill,index)=>({
+    index,skill,prize:demoPrizes[index],product:products.find(a=>a.line===demo?.lines[index])||null
+  }));
+  return {available,block,reason:demoReasons[block]||'',best:demo?.best||0,unlocked:demoUnlocked(s),
+    products,slots,count:slots.filter(t=>t.product).length,prizes:demoPrizes};
+}
+function demoTry(s,index,id) {
+  const d=demoDay(s),a=d.products.find(a=>a.id===id);
+  const from=a?d.slots.findIndex(t=>t.product===a):-1;
+  const block=d.block||(!Number.isInteger(index)||!d.slots[index]?'slot':
+    Tycoon.demoBlock(a,index)||(from===index?'busy':''));
+  const reason=block==='skill'?d.slots[index].skill+' · нужно от 3':demoReasons[block]||'';
+  const prize=!block&&from<0&&!d.slots[index].product&&d.count===d.best?demoPrizes[d.count]:0;
+  return {ok:!block,block,reason,prize,from};
+}
 function reason(s,action,arg) {
+  if(action==='demoShow')return demoTry(s,arg?.index,arg?.id).reason;
   const r=s.rigs[s.selected], part=owns(parts,arg)?parts[arg]:null;
   const order=Number.isInteger(arg)&&s.orders[arg],line=Number.isInteger(arg)&&s.lines[arg];
   switch(action) {
@@ -567,6 +596,18 @@ function receive(s,{id,withCables}) {
   arrangeBench(s);
 }
 function act(s,action,arg) {
+  if(action==='demoShow'){
+    const result=demoTry(s,arg?.index,arg?.id);
+    if(!result.ok)return result.reason;
+    const demo=s.company.demo;
+    if(result.from>=0)demo.lines[result.from]=null;
+    demo.lines[arg.index]=s.company.archive.find(a=>a.id===arg.id).line;
+    if(result.prize){
+      demo.best++;
+      s.cash+=result.prize;
+    }
+    return '';
+  }
   if(s.company&&typeof action==='string'&&action.startsWith('ai')){
     // Starting a project from a migrated save must not stall it when all
     // capacity was assigned to the classic model. Don't mutate on failure.
@@ -909,7 +950,7 @@ function restore(raw,asCompany=raw?.version===3) {
 }
 const restoreCompany=raw=>restore(raw,true);
 const api={parts,slots,first,cables,hasCable,missingCable,locked,rooms,models,phases,services,jobs,factors,awayLimit,awayFactor,career,
-  newGame,startCompany,restore,restoreCompany,technology,loftDeal,act,reason,spec,stats,tick,grade,sellPrice,deliverySeconds,capacity,canReconnect,cartSummary,pcRecipe};
+  newGame,startCompany,restore,restoreCompany,technology,loftDeal,demoDay,demoTry,act,reason,spec,stats,tick,grade,sellPrice,deliverySeconds,capacity,canReconnect,cartSummary,pcRecipe};
 if(typeof window!=='undefined') window.Rules=api;
 if(typeof module!=='undefined') module.exports=api;
 })();

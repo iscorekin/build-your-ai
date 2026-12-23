@@ -12,14 +12,11 @@ const plans=['Объяснять по шагам','Отвечать коротк
 const same=(p,points)=>p.points.every((n,i)=>n===points[i]);
 const picked=p=>p.styleChosen||!same(p,firstStyles[1]);
 const wrap=(a,b,kind='')=>'<div class="wb '+kind+'">'+split(a,b)+'</div>';
-function badge(s,p,edit=false,old=null){
+function badge(s,p,edit=false){
  const own=s.company.tech<0?'Твой первый ИИ':'Твой ИИ';
- const future=s.company.tech>=0&&T.profession(p),past=old&&T.profession(old);
- const changed=past&&past.index!==future.index;
- const label=future?'Профессия · '+(changed?esc(past.role)+' → ':'')+esc(future.role):
-   p.contract?'Заказ · '+esc(p.contract.client):own;
+ const label=p.contract?'Заказ · '+esc(p.contract.client):own;
  const name=p.contract?'Разовая оплата '+money(p.contract.payout):'<bdi>'+esc(p.name)+'</bdi>'+(p.version?' '+version(p):'');
- return '<div class="wb-owner">'+face(p.icon)+'<div><span'+(future?' class="wb-career"':'')+'>'+label+'</span><b>'+name+'</b></div>'+
+ return '<div class="wb-owner">'+face(p.icon)+'<div><span>'+label+'</span><b>'+name+'</b></div>'+
    (edit?button('Изменить','aiConcept','','ai-link'):'')+'</div>';
 }
 // The reply is derived from remaining work, including on a restored save.
@@ -37,13 +34,18 @@ function dialog(p,v,empty=false,learning=false){
    label+'</b>'+esc(answer)+'</div></div>';
 }
 // Called only after aiNew, never while rendering an existing draft.
-function suggest(s){
+function suggest(s,focus){
  const c=s.company,p=c.project;
  if(p?.stage!=='draft'||p.contract||p.version)return;
  const own=c.archive.filter(a=>!a.contract),live=own.filter(a=>a.active);
  const niches=[[0,2,2],[0,1,1],[0,0,0],[1,2,1],[1,0,1],[1,1,0],[1,2,0],[1,1,2],[1,0,2]];
  const occupied=([,topic,audience])=>live.filter(a=>a.topic===topic&&a.audience===audience).length;
- const [type,topic,audience]=niches.sort((a,b)=>occupied(a)-occupied(b))[0];
+ const options=focus===undefined?niches:niches.filter(([type,topic,audience])=>
+    audience===focus&&T.examples[type*3+topic][5]===focus);
+ // Keep suggesting a free niche, rotating equally free audiences so that
+ // choosing Balance repeatedly still introduces all three team roles.
+ const recent=([,,target])=>own.find(a=>a.audience===target)?.id||0;
+ const [type,topic,audience]=options.sort((a,b)=>occupied(a)-occupied(b)||recent(a)-recent(b))[0];
  const base=T.examples[3*type+topic][0];
  let name=base;
  for(let n=2;own.some(a=>a.name===name);n++)name=base+' '+n;
@@ -106,14 +108,15 @@ function verdict(p,old,v,feedback){
  return '<div class="wb-verdict" aria-live="polite" data-met="'+(feedback?.met?'yes':'no')+'">'+
    '<strong>'+status+'</strong>'+grade+'</div>';
 }
-function ready(s,p,z,v,old,feedback){
+function ready(s,p,z,v,old,feedback,brief){
  const first=s.company.tech<0;
  const offer=p.contract;
  let out=title(offer?'Проверка заказа':'Проверь ответ')+contract(p,v)+verdict(p,old,v,feedback);
  if(v.defect)out+=note(esc(v.defect)+' · −1 балл','ai-warn')+
    (z.company.tf?button('Исправить · +'+time(v.fixTime),'aiFix'):power(s,z));
  else if(!first&&!offer&&!old)out+=note('Проверка пройдена','ai-good');
- if(!offer)out+=note(first?'За первый выпуск получишь $50. ИИ останется твоим и начнёт зарабатывать на ответах.':
+ if(brief)out+=brief;
+ else if(!offer)out+=note(first?'За первый выпуск получишь $50. ИИ останется твоим и начнёт зарабатывать на ответах.':
    p.version?'Часть клиентов перейдёт на новую версию. Платят только за ответы.':'ИИ останется твоим. Клиенты будут платить за ответы.');
  else out+=note(offer.limit&&!p.due||v.score<offer.min?'При сдаче сейчас оплаты не будет.':'Клиент забирает ИИ. Оплата один раз при сдаче.');
  return out+primary(offer?'Сдать заказ':p.version?'Выпустить обновление':'Выпустить для '+audienceGenitive[p.audience],'aiRelease');
@@ -126,16 +129,16 @@ function compare(s,p,old,v,tf){
    const {before:a,after:b,demand}=q;
    const all=Math.min(a.served,b.served)>=demand-1e-7;
    const rate=n=>money(n.income)+'/с';
-   const flow=all?'Обе версии ответят всем · ПК '+fmt(100*a.tf/tf,0)+'% → '+fmt(100*b.tf/tf,0)+'%':
+   const flow=all?'Обе ответят всем · ПК '+fmt(100*a.tf/tf,0)+'% → '+fmt(100*b.tf/tf,0)+'%':
     'Ответов/с · '+fmt(a.served)+' → '+fmt(b.served)+' из '+fmt(demand);
    effect=flow+'<strong>Тот же спрос · '+rate(a)+' → '+rate(b)+'</strong>';
  }
  return '<div class="wb-delta"><div class="ai-latency">Время ответа · '+latency(current.ms)+' → '+latency(v.ms)+'</div>'+
    (effect?'<div class="ai-throughput">'+effect+'</div>':'')+'</div>';
 }
-function draft(s,ui,p,z,v,old,feedback){
+function draft(s,ui,p,z,v,old,feedback,brief){
  const review=feedback?'<div class="ai-feedback"><b>'+esc(feedback.name)+' · '+version(old)+'</b> '+esc(feedback.text)+'</div>':'';
- const notice=p.contract?contract(p,v):review||title('Как будет отвечать ИИ?');
+ const notice=brief||(p.contract?contract(p,v):review||title('Как будет отвечать ИИ?'));
  const presets='<div class="wb-modes">'+recipes.map((points,i)=>
    button(modes[i],'aiWizardMode',i,same(p,points)?'ai-on':'')).join('')+'</div>';
  const manual=ui.aiManual;
@@ -152,26 +155,30 @@ function render(s,ui,z){
  if(editing&&c.tech<0)return first(s,p,z,v);
  const old=p.version&&c.archive.find(a=>a.line===p.line&&a.version===p.version-1);
  const feedback=old&&T.feedback(s,p);
+ const brief=s.room===1&&!s.legacy?DemoDay.brief(s,ui,p,v):'';
  const intro=p.contract?note(esc(p.contract.task)+' · '+esc(T.audiences[p.audience])):
    c.tech>=0?note(esc(T.types[p.type])+' для '+audienceGenitive[p.audience]+' · '+esc(T.topics[p.topic])):'';
  const speedWarning=editing&&!p.contract&&p.points[2]===4;
- const left=badge(s,p,editing&&!p.contract,old)+(old?'':intro)+dialog(p,v,false,c.tech<0&&p.stage==='training')+
+ const left=badge(s,p,editing&&!p.contract&&!ui.aiCancel)+(old?'':intro)+dialog(p,v,false,c.tech<0&&p.stage==='training')+
    (editing&&old?compare(s,p,old,v,z.company.tf):editing&&v.insight?note(esc(v.insight),'ai-market'):'')+
    (speedWarning?note('На полной скорости спрос падает на треть.','wb-hint'):
     feedback&&(editing||p.stage==='ready')?note(feedback.bonus?(editing&&old.active&&z.company.tf?'Новые клиенты в расчёт не входят.':'Друзья тоже заплатят за ответы.'):
-     same(p,recipes[feedback.mode])&&v.defect?'Просьба выполнена частично.':esc(feedback.hint),'wb-hint'):'')+teammate(s,p,z);
+     same(p,recipes[feedback.mode])&&v.defect?'Просьба выполнена частично.':esc(feedback.hint),'wb-hint'):'')+(ui.aiCancel?'':teammate(s,p,z));
  let right;
  if(ui.aiCancel&&c.tech>=0){
-   right=title('Отменить проект?')+note(p.contract?'Клиент уйдёт без оплаты.':'Прогресс разработки пропадёт. Твои сервисы останутся.')+
-     actions(primary('Продолжить','aiKeep'),button('Отменить','aiCancel','','danger'));
+   const target=c.archive.find(a=>a.id===ui.aiSwitch);
+   right=title(target?'Сменить проект?':'Отменить проект?')+
+     (target?note('Текущий проект «'+esc(p.name)+'» будет отменён. Вместо него начнём обновление «'+esc(target.name)+'».'):'')+note(p.contract?'Клиент уйдёт без оплаты.':'Прогресс разработки пропадёт. Твои сервисы останутся.')+
+     actions(primary(target?'Продолжить текущий':'Продолжить','aiKeep'),target?
+       button('Отменить и сменить','aiSwitch',target.id,'danger'):button('Отменить','aiCancel','','danger'));
  }else{
-   if(editing)right=draft(s,ui,p,z,v,old,feedback);
+   if(editing)right=draft(s,ui,p,z,v,old,feedback,brief);
    else if(p.stage==='training')right=progress(s,p,z,v);
    else if(p.stage==='event'){
      const e=T.event(s,z.company.tf);
      right=title(esc(e.title))+note(esc(e.description))+
        e.options.map((o,i)=>button(esc(o.text),'aiEvent',o.key,i?'':'prime')).join('');
-   }else right=ready(s,p,z,v,old,feedback);
+   }else right=ready(s,p,z,v,old,feedback,brief);
    if(c.tech>=0&&!(editing&&ui.aiManual))right+=button('Отменить проект','aiConfirm','','ai-link wb-cancel');
  }
  return wrap(left,right,c.tech<0?'wb-first':'wb-project');
@@ -181,5 +188,5 @@ function action(s,ui,key,arg){
  const points=(key==='aiWizardStyle'?firstStyles:recipes)[arg];
  if(points&&s.company.project?.stage==='draft')return Rules.act(s,'aiEdit',{points});
 }
-window.TycoonProject={render,action,suggest};
+window.TycoonProject={render,action,suggest,modes,recipes};
 })();

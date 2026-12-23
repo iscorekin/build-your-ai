@@ -31,7 +31,7 @@ const paints=['#178c86','#724ae9','#2468cf','#bf4333','#146655','#bd6a12','#7f39
  '#ad2468','#365493','#084a59','#944726','#7c3042','#33375e','#202230'];
 const leds=[aqua,'#ac97ff','#59caff','#ff7346','#9afb6e',gold,'#ff85ed','#e6faff',
  '#ff6f9b','#a7eaff','#6dfaff','#ffa16a','#ff4353','#837bff','#d0ff3e'];
-const variant=p=>inventory.filter(q=>q.slot===p.slot).indexOf(p)%paints.length;
+const variant=p=>Math.max(0,inventory.filter(q=>q.slot===p.slot).indexOf(p))%paints.length;
 const imprint=(x,y,text,color,size)=>'<text x="'+x+'" y="'+y+'" text-anchor="middle" fill="'+color+'" font-size="'+size+'" font-weight="780">'+text+'</text>';
 const fan=circ(0,0,36,'#090f25')+circ(0,0,33,'currentColor')+circ(0,0,31,ink)+
  repeat(9,i=>group('rotate('+i*40+')',path('M-5-5Q-16-9-14-22L-7-28Q7-23 4-5Z','#425675')+
@@ -157,6 +157,7 @@ function detail(p) {
  if(p.slot==='cable')return p.id==='powerCable'?'От ПК к розетке':'От ПК к роутеру';
  if(p.slot==='kit'){
    if(p.id==='case')return 'Понадобятся 6 деталей и 2 кабеля. Продаются отдельно.';
+   if(p.id==='pc40')return 'Готовый ПК · 40 TF · оба кабеля в комплекте';
    const z=R.spec(p);
    if(p.bladePrice)return 'Модули по '+money(p.bladePrice)+' при установке. От 1 до 4, до '+fmt(z.tf)+' TF.';
    return fmt(z.tf*p.count)+' TF · '+watts(z.watts*p.count)+' · '+p.units*p.count+' GPU';
@@ -246,10 +247,12 @@ function places(s){
 }
 function catalogue(s,tab,ids){
  const items=inventory.filter(p=>tabFor(p.slot)===tab);
+ const showcase=tab===2&&s.room===1&&!s.legacy&&R.demoDay(s).unlocked;
+ if(showcase)items.push(R.parts.pc40);
  items.forEach(p=>ids.add(p.id));
  const best=recommend(s);
  if(tab===5)return '<div class="bl-heading bl-cable-heading"><b>Для ПК нужны оба кабеля</b><span>'+glyph('truck')+'До ворот за '+R.deliverySeconds(items[0])+' с</span></div><div class="bl-cables">'+items.map(p=>feature(s,p,best)).join('')+'</div>';
- const show=items.find(p=>p.id===best)||items.find(p=>p.id==='gpu4'||p.id==='case')||
+ const show=showcase?R.parts.pc40:items.find(p=>p.id===best)||items.find(p=>p.id==='gpu4'||p.id==='case')||
   items.find(p=>!R.reason(s,'buy',p.id)&&!label(s,p))||items[0];
  return (tab===2?places(s):'')+feature(s,show,best)+
   '<div class="bl-heading"><b>'+categories[tab]+'</b><span>'+glyph('truck')+'До ворот за '+R.deliverySeconds(show)+' с</span></div>'+

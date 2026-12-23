@@ -257,6 +257,7 @@ function guide(s,ui,z){
    if(!project&&!s.legacy){
      const own=s.company.archive.filter(x=>!x.contract);
      const text=!own.some(x=>x.active)?'На монитор · выпусти ИИ для дохода':
+       s.room===1?'На монитор · демо-день '+R.demoDay(s).count+'/3':
        s.company.tech>=2&&!s.room?'На монитор · сделка за лофт':
        starterVector(s,z)?'На монитор · купи Вектор 4':
        own.length===1?'На монитор · обнови ИИ до 1.1':

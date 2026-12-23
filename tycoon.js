@@ -43,20 +43,42 @@ function replace(c,slot){
 }
 function draft(c,contract=null,prev=null){
  const {type,topic,audience}=contract||prev||{type:0,topic:0,audience:0};
- return {type,topic,audience,contract,name:prev?.name||D.examples[type*3+topic][0],icon:prev?.icon??0,
+ return {type,topic,audience,contract,...(contract?{}:{rolePolicy:36}),
+   name:prev?.name||D.examples[type*3+topic][0],icon:prev?.icon??0,
    line:prev?.line??c.count+1,version:prev?prev.version+1:0,points:prev?prev.points.slice():[2,2,2],
    stage:'draft',styleChosen:false,helper:null,left:0,total:0,fixed:false,duplicates:false,choice:null,due:contract?.limit||0};
 }
 function create(s){
  const c={tech:s.gen>=0?0:-1,clock:0,share:50,seed:1973,board:[],history:[],serial:0,
-   refresh:0,count:0,archive:[],project:null};
+   refresh:0,count:0,archive:[],project:null,demo:{best:0,lines:[null,null,null]}};
  for(let i=0;i<3;i++)replace(c,i);
  if(c.tech<0)c.project=draft(c);
  return c;
 }
+function demoBlock(a,index){
+ if(!a?.active||a.sold||a.contract)return 'product';
+ return a.score<7?'grade':a.points[index]<3?'skill':'';
+}
+// Unlike a helper credit, a live demo follows a service across updates.
+// Once lost, a spot requires another show, even if this line later reopens.
+function reconcileDemo(c,raw=c.demo){
+ const best=int(raw?.best,3)?raw.best:0,used=new Set();
+ const lines=D.skills.map((_,i)=>{
+   const line=raw?.lines?.[i];
+   if(!int(line)||used.has(line)||used.size>=best)return null;
+   if(demoBlock(c.archive.find(a=>a.active&&a.line===line),i))return null;
+   used.add(line);
+   return line;
+ });
+ c.demo={best,lines};
+}
 // A release ID pins the role and its credit, even if the service later retires.
-// Ties follow the order of skills in the editor (logic first).
-const roleOf=a=>a.points.indexOf(Math.max(...a.points));
+// New designs prefer the audience's skill on ties. Untagged 3.5 projects
+// and helpers keep the editor order, including when rebuilding old grades.
+function roleOf(a){
+ const top=Math.max(...a.points);
+ return a.rolePolicy===36&&a.points[a.audience]===top?a.audience:a.points.indexOf(top);
+}
 const assigned=(c,p)=>p?.helper?c.archive.find(a=>a.id===p.helper&&!a.contract):null;
 const role=(c,p)=>{const a=assigned(c,p);return a?roleOf(a):-1};
 const scale=(c,p)=>role(c,p)===2?.65:1;
@@ -332,16 +354,23 @@ function publish(s,p){
  const users=launchUsers(s,p,score,prev);
  const reviews=reviewsFor(s,p,result);
  if(prev)prev.active=false;
+ delete p.venue;
  c.archive.unshift({...p,id:++c.count,edition:32,score,reviews,insight,payout,users,age:0,active:!b,queue:prev?.queue||0});
+ if(prev)reconcileDemo(c);
  s.cash+=payout;
  c.project=null;
  if(b)replace(c,b.slot);
  else c.tech=Math.max(c.tech,prev?1:0);
 }
-function edit(c,p,arg){
+function edit(s,p,arg){
+ const c=s.company;
  if(!arg||typeof arg!=='object')return 'Проверь параметры';
  const locked=p.contract||p.version||c.tech<0;
  const next={};
+ if('venue' in arg){
+   if(s.room!==1||s.legacy||p.contract||!int(arg.venue,2))return 'Проверь параметры';
+   next.venue=arg.venue;
+ }
  for(const k of ['icon','type','topic','audience']){
    if(!(k in arg))continue;
    if(!int(arg[k],{icon:3,type:1,topic:2,audience:2}[k]))return 'Проверь параметры';
@@ -390,6 +419,7 @@ function act(s,key,arg,z){
      if(!product?.active)return 'Сервис уже закрыт';
      product.active=false;
      product.queue=0;
+     reconcileDemo(c);
      break;
    case 'aiCancel':
      if(!p||c.tech<0)return 'Сначала выпусти первый ИИ';
@@ -397,7 +427,7 @@ function act(s,key,arg,z){
      c.project=null;
      break;
    case 'aiEdit':
-     return p?.stage==='draft'?edit(c,p,arg):'Настройки уже выбраны';
+     return p?.stage==='draft'?edit(s,p,arg):'Настройки уже выбраны';
    case 'aiShare':
      if(c.tech<0||!shares.includes(arg))return 'Выбери долю';
      c.share=arg;
@@ -455,6 +485,7 @@ function readProject(raw){
  const total=limit(raw.total,120),left=limit(raw.left,total);
  if((stage==='training'||stage==='event')&&!left)return null;
  return {type:raw.type,topic:raw.topic,audience:raw.audience,contract,name:clean(raw.name)||example(raw)[0],
+   ...(!contract&&raw.rolePolicy===36?{rolePolicy:36}:{}),
    icon:int(raw.icon,3)?raw.icon:0,line:raw.line,version:raw.version,points:raw.points.slice(),
    choice:['skip','clean','buy','viral','sponsor','rush','polish'].includes(raw.choice)?raw.choice:null,
    helper:int(raw.helper)&&raw.helper||null,styleChosen:!!raw.styleChosen,stage,left,total,fixed:!!raw.fixed,duplicates:!!raw.duplicates,due:limit(raw.due,contract?.limit||0)};
@@ -504,9 +535,13 @@ function restore(s,raw){
  }
  if(c.project?.contract&&c.board[c.project.contract.slot].id!==c.project.contract.id)c.project=null;
  if(!c.project&&c.tech<0)c.project=draft(c);
+ if(!s.legacy&&s.room===1){
+   reconcileDemo(c,raw.demo);
+   if(c.project&&!c.project.contract&&int(raw.project?.venue,2))c.project.venue=raw.project.venue;
+ }
  return c;
 }
-const api={...D,rates,create,restore,request,feedback,helper,helpers,profession,team,compare,preview,quote,market,event,stats,tick,act};
+const api={...D,rates,create,restore,demoBlock,request,feedback,helper,helpers,profession,team,compare,preview,quote,market,event,stats,tick,act};
 if(typeof window!=='undefined')window.Tycoon=api;
 if(typeof module!=='undefined')module.exports=api;
 })();

@@ -276,14 +276,14 @@
 }
 #panel.company .ai-upgrade small{display:block;font-size:.93em;text-decoration:none;color:#3c5567;margin-top:.12em}
 @media(max-height:450px),(max-width:655px){
- .ai-home .ai-monitor:has(.ai-product:nth-of-type(3)){padding:9px;gap:6px}
- #panel.company .ai-home .ai-monitor:has(.ai-product:nth-of-type(3)) .ai-product{min-height:3.65em;padding:5px}
- .ai-home .ai-monitor:has(.ai-product:nth-of-type(3)) .ai-face{width:2.2em;height:2.2em}
+ .ai-home .ai-monitor:has(.ai-line+.ai-line+.ai-line){padding:9px;gap:6px}
+ #panel.company .ai-home .ai-monitor:has(.ai-line+.ai-line+.ai-line) .ai-product{min-height:3.65em;padding:5px}
+ .ai-home .ai-monitor:has(.ai-line+.ai-line+.ai-line) .ai-face{width:2.2em;height:2.2em}
 }
 @media(max-height:345px),(max-width:655px){
- #panel.company .ai-home .ai-monitor:has(.ai-product:nth-of-type(3)) .ai-product{min-height:3.15em;padding:4px}
- .ai-home .ai-monitor:has(.ai-product:nth-of-type(3)){gap:4px;padding:7px 9px}
- #panel.company .ai-home .ai-monitor:has(.ai-product:nth-of-type(3)) .ai-link{min-height:25px}
+ #panel.company .ai-home .ai-monitor:has(.ai-line+.ai-line+.ai-line) .ai-product{min-height:3.15em;padding:4px}
+ .ai-home .ai-monitor:has(.ai-line+.ai-line+.ai-line){gap:4px;padding:7px 9px}
+ #panel.company .ai-home .ai-monitor:has(.ai-line+.ai-line+.ai-line) .ai-link{min-height:25px}
  #panel.company .ai-link.ai-upgrade{padding:.22em;font-size:.88em}
  .ai-pair:has(.ai-goal) .ai-control{gap:4px;padding:6px 8px}
 }
@@ -299,10 +299,10 @@
 .ai-saving .ai-note{color:#006754;font-weight:700;margin-bottom:4px}
 .ai-saving .ai-bar{height:.72em}
 @media(max-height:355px),(max-width:655px){
- .ai-home .ai-control:has(.ai-update-name){gap:5px;padding:7px 9px}
- .ai-home .ai-monitor:has(.ai-product:nth-of-type(2)+.ai-link){gap:5px;padding:7px 9px}
- #panel.company .ai-home .ai-monitor:has(.ai-product:nth-of-type(2)+.ai-link) .ai-product{padding:5px;min-height:3.5em}
- .ai-home .ai-monitor:has(.ai-product:nth-of-type(2)+.ai-link) .ai-face{width:2.25em;height:2.25em}
+ .ai-home .ai-control{gap:5px;padding:7px 9px}
+ .ai-home .ai-monitor:has(.ai-line+.ai-line+.ai-link){gap:5px;padding:7px 9px}
+ #panel.company .ai-home .ai-monitor:has(.ai-line+.ai-line+.ai-link) .ai-product{padding:5px;min-height:3.5em}
+ .ai-home .ai-monitor:has(.ai-line+.ai-line+.ai-link) .ai-face{width:2.25em;height:2.25em}
 }
 
 @media(max-height:450px),(max-width:655px){
@@ -319,3 +319,35 @@
  #panel.company .ai-candidate button{min-height:33px}
  .ai-launch .ai-helper{font-size:.94em}
 }
+/* The card opens its report. Update is a separate, stable touch target. */
+.ai-home .ai-pair{grid-template-columns:minmax(0,52fr) minmax(0,48fr)}
+.ai-line{display:flex;align-items:stretch;gap:.42em}
+#panel.company .ai-line .ai-product{flex:1;min-width:0;padding:.42em;gap:.45em}
+.ai-line .ai-product b{display:flex;gap:.23em;white-space:nowrap}
+.ai-line .ai-product bdi{min-width:0;text-overflow:ellipsis;overflow:hidden}
+.ai-line .ai-product strong{white-space:nowrap}
+#panel.company .ai-line .ai-direct{background:#89f0d3;color:#143448;box-shadow:0 3px #11796f;font-size:.95em;padding:.36em .5em}
+#panel.company .ai-line .ai-direct:hover{background:#b5ffea}
+.ai-profession{border-top:1px solid #ffffff3a;padding-top:.45em;color:var(--sea);line-height:1.12}
+.ai-profession .ai-note{margin-top:.15em;color:#ebf7ff}
+.ai-team small bdi{display:inline-block;max-width:6.5em;vertical-align:bottom;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:800px),(max-height:450px){
+ .ai-line .ai-product .ai-face{width:2.2em;height:2.2em}
+ .ai-line .ai-product b{font-size:1.04em}
+ .ai-line .ai-product strong{font-size:1em}
+ .ai-line .ai-product small{margin-top:.05em}
+ .ai-profession{font-size:.94em}
+}
+@media(max-width:655px),(max-height:355px){
+ .ai-line .ai-product .ai-face{display:none}
+ #panel.company .ai-line .ai-product{gap:3px;padding:4px;min-height:3.7em}
+ .ai-line .ai-product small{font-size:.87em}
+ #panel.company .ai-line .ai-direct{font-size:.9em;padding:.32em}
+ .ai-profession{font-size:.93em;padding-top:.28em}
+ .ai-profession .ai-note{line-height:1.1;font-size:.96em}
+ .ai-launch:has(.ai-profession) .ai-monitor{gap:4px;padding:7px 9px}
+ .ai-launch:has(.ai-profession) .ai-reviews{line-height:1.14;gap:4px}
+ .ai-launch:has(.ai-profession) .ai-title{font-size:1.08em}
+ #panel.company .ai-launch .ai-update-name bdi{display:block;max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
+@media(max-width:495px){.ai-home .ai-pair{grid-template-columns:auto}}

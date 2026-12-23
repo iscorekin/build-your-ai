@@ -112,7 +112,6 @@
 .wb-first .wb-talk .ai-reply{transition:background-color .3s,color .3s}
 @media(prefers-reduced-motion:reduce){.wb-first .wb-talk .ai-reply{transition:none}}
 
-.wb-owner .wb-career{color:#ffda87;font-weight:610;line-height:1.14}
 @media(max-height:450px),(max-width:655px){
  .wb:has(.ai-team) .ai-monitor{gap:4px;padding:7px 10px}
  .wb:has(.ai-team) .wb-owner .ai-face{width:2.35em;height:2.35em}

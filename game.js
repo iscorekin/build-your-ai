@@ -325,6 +325,7 @@ function agenda(z){
    else if(p?.stage==='event')text='Событие · выбрать решение';
    else if(p?.stage==='ready')text='Проверить ответ ИИ';
    else if(p)text=c.tech<0?'Создать первый ИИ':'Настроить проект';
+   else if(s.room===1&&!s.legacy){text='Демо-день · '+R.demoDay(s).count+'/3';action='demoDay'}
    else if(c.tech===2&&!s.room&&s.cash>=R.rooms[1].price){text='Открыть лофт';action='movePanel'}
    else if(!s.legacy&&!s.room&&c.tech>=2){text='Лофт за ИИ и $3 500';action='loftDeal'}
    else if(s.rigs.length>1&&c.tech<2)text='Начать разработку на двух ПК';
@@ -470,6 +471,7 @@ function action(key,arg,t){
    return;
  }
  if(key==='sellMove'&&(ui.panel!=='company'||ui.tab!==4||ui.aiBid!==arg))return;
+ if(key==='demoDay'&&s.room===1&&!s.legacy){play('tap');open('company',6);return}
  if(key.startsWith('ai')){
    const before=s.cash,project=s.company.project;
    const error=TycoonUI.action(s,ui,key,arg,R.stats(s));
@@ -482,12 +484,13 @@ function action(key,arg,t){
        contract:!!project.contract,seconds:Math.round(clock),release:s.company.archive.length
      });
    }
-   if(key==='aiRelease'){
+   const prize=key==='aiShow'&&s.cash>before;
+   if(key==='aiRelease'||prize){
      burst(innerWidth*.5,innerHeight*.45,true);
      if(s.cash>before)floater('+'+money(s.cash-before),innerWidth*.5,innerHeight*.42,true);
      prevCash=s.cash;
    }
-   play(key==='aiRelease'?'ship':key==='aiStart'?'train':key==='aiFix'?'repair':'tap');
+   play(key==='aiRelease'||prize?'ship':key==='aiStart'?'train':key==='aiFix'?'repair':'tap');
    paint();
    return;
  }
