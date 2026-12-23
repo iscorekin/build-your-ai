@@ -207,7 +207,7 @@ function render(s,ui,z){
    hint(s.legacy?'Выбери электрощит для переключения линий или вентилятор для охлаждения. Нажми на макет города, чтобы переехать. Новые покупки ждут у ворот.':'Переключай линии в электрощите. Чтобы охладить зал, нажми на вентилятор. Для переезда открой город.')+
    (s.legacy?hint('Обучение идёт и вне терминала. Модель сдаёт экзамен сама. Быстрый ремонт, достаточная память и охлаждение помогают получить высшую оценку.'):'')+
    hint('H — общий вид, W — мастерская, T — терминал, B — магазин, D — доставка, P — электрощит, C — охлаждение, Esc — назад.')+button('Назад','pause','','wide');
- if(key==='thanks')text=hint('AI Tycoon · 3.18')+hint('Обучение и ответы имитируются на устройстве.')+offline(s)+hint('Babylon.js · Apache 2.0<br>Rubik · SIL Open Font License 1.1<br>Тексты лицензий в папке vendor.')+button('Назад','pause','','wide');
+ if(key==='thanks')text=hint('AI Tycoon · 3.18.1')+hint('Обучение и ответы имитируются на устройстве.')+offline(s)+hint('Babylon.js · Apache 2.0<br>Rubik · SIL Open Font License 1.1<br>Тексты лицензий в папке vendor.')+button('Назад','pause','','wide');
  if(key==='terminal')text=training(s,z,ui);
  if(key==='editor')text=editor(s,ui);
  if(key==='quote')text=quote(s,z,ui);

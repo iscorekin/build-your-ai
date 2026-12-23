@@ -18,7 +18,7 @@ function icon(key){
  return '<i class="pc-icon" style="--base:'+base+';--light:'+light+'"><svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg></i>';
 }
 function shortcut(key){
- const title=apps[key][0];
+ const title=key==='shop'?'Байтолёт · магазин':apps[key][0];
  return '<button data-do="osApp" data-arg="'+key+'" title="'+title+'" aria-label="'+title+'">'+icon(key)+'<span>'+title+'</span><b hidden></b></button>';
 }
 function control(key,text,path){
@@ -38,6 +38,7 @@ function app(ui){
  return ui.tab===2?'jobs':ui.tab===0?'studio':'models';
 }
 function title(k,ui){
+ if(ui.aiReport&&ui.panel==='company')return ui.aiReleased?'AI Studio':'Отчёт';
  if(k==='studio'&&ui.aiTeam)return 'AI Studio · Команда';
  if(k==='models'&&ui.tab===6)return 'Демо-день';
  if(k==='models'&&ui.tab===7)return 'Большие клиенты';
@@ -106,10 +107,10 @@ function launch(k,s,ui,open,toast){
  if(k===active&&k!=='home')k='home';
  remember(s,ui);
  const w=windows.get(k);
- restore=w&&w.options&&w.project===s.company.project&&w.stage===s.company.project?.stage?w:null;
+ restore=w&&w.options&&!w.options.aiReleased&&w.project===s.company.project&&w.stage===s.company.project?.stage?w:null;
  if(k==='home')open('computer');
  else if(k==='studio'||k==='models'||k==='jobs')open('company',k==='studio'?0:k==='jobs'?2:[3,6,7,8,9,10,11].includes(restore?.tab)?restore.tab:1);
- else open(k,k==='shop'?w?.tab:undefined);
+ else open(k,k==='shop'?(ui.chapter?.app==='shop'&&ui.panel==='computer'?0:w?.tab):undefined);
  restore=null;
 }
 function command(key,arg,s,ui,open,toast){
@@ -118,6 +119,12 @@ function command(key,arg,s,ui,open,toast){
  launch(key==='osMin'?'home':arg,s,ui,open,toast);
 }
 function setText(el,v){if(el.textContent!==v)el.textContent=v}
+function queue(s,z){
+ if(s.legacy||s.room||s.rigs.length!==1||!s.rigs[0].on||s.rigs[0].parts.gpu!=='gpu4'||s.company.project)return '';
+ const f=SiliconGuide.traffic(z.company.streams);
+ if(f.backlog>.05)return 'Очередь убывает · затем '+money(f.income)+'/с';
+ return f.demand&&!f.queue?'Вектор 4 · '+fmt(f.served)+' отв/с':'';
+}
 function update(s,ui,z,exit){
  const p=s.company.project,ready=s.orders.filter(o=>!o.left).length;
  const progress=p?.stage==='training'?time(z.company.eta):p?.stage==='ready'?'Готово':p?.stage==='event'?'Требуется решение':p?'Черновик':'Новый проект';
@@ -130,8 +137,12 @@ function update(s,ui,z,exit){
    if(count)setText(b,String(count));
  }
  setText($('pc-clock'),new Date().toTimeString().slice(0,5));
- setText($('pc-cash'),money(Math.floor(s.cash)));setText($('pc-exit'),'↩  '+exit);
+ const bench=ui.chapter?.action==='desk';
+ $('pc-exit').dataset.do=bench?'desk':'close';
+ setText($('pc-cash'),money(Math.floor(s.cash)));setText($('pc-exit'),'↩  '+(bench?'К верстаку':exit));
+ const flow=queue(s,z);
  const status='<small>Silicon OS</small><strong>'+fmt(z.company.tf)+' TF <em>·</em> '+money(z.income)+'/с</strong>'+
+  (flow?'<div class="pc-queue">'+flow+'</div>':'')+
   '<button data-do="osApp" data-arg="studio">'+icon('studio')+'<span>AI Studio<br><b>'+progress+'</b></span>›</button>'+
   (s.orders.length?'<button data-do="osApp" data-arg="shipments">'+icon('shipments')+'<span>Доставка<br><b>'+(ready?'Можно забрать · '+ready:time(Math.min(...s.orders.map(o=>o.left))))+'</b></span>›</button>':'');
  if($('pc-status').dataset.html!==status){$('pc-status').innerHTML=status;$('pc-status').dataset.html=status}
@@ -154,7 +165,7 @@ function sync(s,ui,z,exit){
    $('pc-status').hidden=k!=='home';
    $('pc-apps').inert=k!=='home';
    monitor.classList.toggle('pc-max',!!windows.get(k)?.max||compact.matches);
-   if(!reduced.matches&&k!=='home')panel.animate([{opacity:0,transform:'translateY(14px) scale(.96)'},{opacity:1,transform:'none'}],{duration:155,easing:'ease-out'});
+   if(!reduced.matches&&k!=='home'&&!ui.aiReleased)panel.animate([{opacity:0,transform:'translateY(14px) scale(.96)'},{opacity:1,transform:'none'}],{duration:155,easing:'ease-out'});
  }
  update(s,ui,z,exit);
  return k;
@@ -189,8 +200,8 @@ function shipments(s,ui){
   (pending.length?'<strong>'+time(next)+'</strong>':'')+'</div><div class="pc-manifest">'+
   (ready.length?'<strong>Доставлено · '+ready.length+'</strong><ul>'+rows(ready)+'</ul>':'')+
   (pending.length?'<strong>В пути · '+pending.length+'</strong><ul>'+rows(pending)+'</ul>':'')+'</div></article>'+
-  '<footer><button data-do="shop">В магазин</button>'+(ready.length?'<button class="prime" data-do="receiveAll">Забрать всё · '+ready.length+' →</button>':
+  '<footer><button data-do="shop">В магазин</button>'+(ready.length?'<button class="prime" data-do="receiveAll">'+(kit?'Забрать и к сборке':'Забрать и к верстаку')+' →</button>':
    pending.length?'<button data-do="osMin">Свернуть</button>':'')+'</footer>';
 }
-window.SiliconDesktop={sync,layout,leave,command,remember,toolbar,controls,studio,shipments};
+window.SiliconDesktop={sync,layout,leave,command,remember,toolbar,controls,studio,shipments,queue};
 })();

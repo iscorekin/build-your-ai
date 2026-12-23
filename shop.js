@@ -182,7 +182,12 @@ function orderButton(s,p,hero=false){
  const n=s.cart.filter(id=>id===p.id).length;
  const add='<button data-do="cartAdd" data-arg="'+p.id+'" class="bl-buy'+(reason?' bl-off':'')+'" aria-label="В корзину · '+p.name+'">'+
    glyph(locked?'secure':'buy')+(hero?'В корзину':'')+(n?' ×'+n:'')+'</button>';
- if(!hero||locked||n)return add;
+ if(!s.legacy&&s.company&&!s.room&&p.id==='gpu4'&&s.rigs.length===1&&s.rigs[0].parts.gpu!=='gpu4'){
+   if(s.orders.some(o=>o.id===p.id))return '<button data-do="delivery" class="bl-buy">К доставке</button>';
+   if(s.bag.includes(p.id))return '<button data-do="desk" class="bl-buy">К верстаку</button>';
+   if(n)return '<button data-do="tab" data-arg="4" class="bl-buy">К корзине</button>';
+ }
+ if(!hero||locked||n||!s.legacy&&s.company&&(!s.room||s.cart.length))return add;
  return add+'<button data-do="buy" data-arg="'+p.id+'" class="bl-now" aria-label="Купить сразу · '+p.name+'">'+glyph('bolt')+'Купить</button>';
 }
 function feature(s,p,best) {
@@ -191,9 +196,12 @@ function feature(s,p,best) {
  const tf=r.type==='pc'&&old?R.spec({...r,parts:{...r.parts,[p.slot]:p.id}}).tf:0;
  const current=R.spec(r).tf;
  const gain=tf>current&&current>0?fmt(current)+' → '+fmt(tf)+' TF':'';
- const caption=note||gain||(p.id==='case'?'Собери ещё один ПК':p.id===best?'Рекомендуем':p.id==='gpu4'?'Для первого ПК':'Доставка за '+R.deliverySeconds(p)+' с');
+ const v=p.id==='gpu4'&&!note&&SiliconGuide.vectorPreview(s);
+ const info=v?'Обучение обновления · '+fmt(v.before)+' → '+fmt(v.faster)+' с':detail(p);
+ const replies=k=>fmt(SiliconGuide.traffic(k.streams).fresh);
+ const caption=v?'Ответы в секунду · '+replies(v.old)+' → '+replies(v.after):note||gain||(p.id==='case'?'Собери ещё один ПК':p.id===best?'Рекомендуем':p.id==='gpu4'?'Для первого ПК':'Доставка за '+R.deliverySeconds(p)+' с');
  return '<div class="bl-hero"><div class="bl-copy"><div class="bl-kicker">'+glyph('bolt')+caption+'</div>'+
-   '<div class="bl-headline">'+p.name+'</div><div class="bl-spec">'+detail(p)+'</div>'+
+   '<div class="bl-headline">'+p.name+'</div><div class="bl-spec">'+info+'</div>'+
    '<div class="bl-amount"><b>'+money(p.price)+'</b>'+orderButton(s,p,true)+'</div></div>'+
    '<div class="bl-art">'+illustration(p)+'</div></div>';
 }
@@ -216,10 +224,13 @@ function places(s){
    const last=s.room===R.rooms.length-1;
    tip=last?'Освободи место во вкладке «Продажа».':'Все места заняты. Выбери помещение побольше.';
    action=last?'<button data-do="tab" data-arg="3">К продаже</button>':'<button data-do="movePanel">На карту города</button>';
+ }else if(s.company&&!s.legacy&&s.cart.includes('case')){
+   tip='Проверь комплект перед оплатой.';
+   action='<button data-do="tab" data-arg="4">К корзине</button>';
  }else if(!R.reason(s,'cartPC')){
    const cost=R.pcRecipe(s).reduce((sum,id)=>sum+R.parts[id].price,0);
    tip='Ещё один ПК как №'+(s.selected+1)+' · корпус, 6 деталей и 2 кабеля';
-   action='<button data-do="cartPC" aria-label="Добавить комплект для сборки за '+money(cost)+'">'+glyph('buy')+'Комплект за '+money(cost)+'</button>';
+   action='<button data-do="cartPC" aria-label="Добавить комплект для сборки за '+money(cost)+'">'+glyph('buy')+'В корзину · '+money(cost)+'</button>';
  }else if(R.cartSummary(s).seats>=free){
    tip='Техника в корзине займёт все свободные места.';
    action='<button data-do="tab" data-arg="4">К заказу</button>';
@@ -227,6 +238,13 @@ function places(s){
  return '<div class="bl-places"><div class="bl-counts"><b>'+room.name+'</b>'+
    '<span>Занято '+used+'/'+room.limit+'</span><span>Свободно '+free+'</span><span>В заказах '+reserved+'</span></div>'+
    '<div class="bl-tip">'+tip+'</div>'+action+'</div>';
+}
+function boost(s,ids){
+ if(!ids||R.reason(s,'cartBoost',ids))return '';
+ const cost=ids.reduce((sum,id)=>sum+R.parts[id].price,0);
+ return '<div class="bl-places bl-boost"><b>Улучшение ПК №'+(s.selected+1)+'</b>'+
+   '<div class="bl-tip">'+ids.map(id=>R.parts[id].name).join(' + ')+'</div>'+
+   '<button data-do="cartBoost">'+glyph('buy')+'В корзину · '+money(cost)+'</button></div>';
 }
 function catalogue(s,tab,ids,spotlight){
  const items=inventory.filter(p=>tabFor(p.slot)===tab);
@@ -256,7 +274,15 @@ function resale(s,ids){
   (loose.length||rigs.length>1?loose.join('')+rigs.join(''):'<div class="bl-empty">На столе пока нет свободных деталей.</div>');
 }
 const exact=amount=>'$'+amount.toLocaleString('ru-RU');
-function cart(s,ids,bill){
+function cart(s,ids,bill,receipt){
+ if(!s.cart.length&&s.company&&!s.legacy&&s.orders.length){
+   const paid=receipt?.length&&receipt.every(o=>s.orders.includes(o))?receipt:s.orders;
+   const title=paid.length===1&&paid[0].id==='gpu4'?'Вектор 4 заказан':'Заказ оплачен';
+   const cost=paid.reduce((sum,o)=>sum+R.parts[o.id].price,0);
+   return '<div class="bl-places bl-receipt"><b>'+title+' · −'+exact(cost)+'</b>'+
+     '<div class="bl-tip">'+(paid.some(o=>!o.left)?'Можно забрать':'Заказ в пути')+'</div>'+
+     '<button data-do="delivery">'+glyph('truck')+'К доставке</button></div>';
+ }
  const header='<div class="bl-heading"><b>Корзина</b><button data-do="tab" data-arg="0">'+glyph('back')+'К покупкам</button></div>';
  if(!s.cart.length)return header+'<div class="bl-empty">Здесь пока пусто. Добавь товары для общей доставки.</div>';
  const rows=[];
@@ -277,7 +303,7 @@ function checkout(s,bill){
  const info='Весь заказ за '+seconds+' с'+(seats?' · места '+seats+' из '+free:'');
  return '<div class="bl-bill"><div>'+glyph('truck')+'<span>'+info+'</span></div>'+
    '<div class="bl-total"><b>Итого '+exact(total)+'</b><small>'+shortage(s,bill)+'</small></div>'+
-   '<button data-do="checkout" class="bl-buy'+(problem?' bl-off':'')+'">Заказать всё</button></div>';
+   '<button data-do="checkout" class="bl-buy'+(problem?' bl-off':'')+'">Оплатить</button></div>';
 }
 function shortage(s,bill){
  return bill.problem==='Не хватает денег'?'Не хватает '+exact(Math.ceil(bill.total-s.cash)):bill.problem;
@@ -293,7 +319,7 @@ function stamp(s,tab){
 let lastStamp='';
 window.shopPage=(s,ui)=>{
  const tab=ui.tab||0,ids=new Set(),bill=R.cartSummary(s);
- const content=tab===4?cart(s,ids,bill):tab===3?resale(s,ids):catalogue(s,tab,ids,ui.clientKit);
+ const content=tab===4?cart(s,ids,bill,ui.receipt):tab===3?resale(s,ids):(tab===0?boost(s,ui.boostIds):'')+catalogue(s,tab,ids,ui.clientKit);
  lastStamp=stamp(s,tab);
  const due=s.orders.filter(o=>!o.left).length;
  const count=due||s.orders.length;

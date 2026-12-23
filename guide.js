@@ -111,20 +111,27 @@ function starterVector(s,z){
  if(!c||s.legacy||s.room||s.rigs.length!==1||c.tech<0||c.project||s.orders.length||s.cart.length||
     !r.on||r.parts.gpu!=='gpu1'||s.temp>30||!z.company.tf||!z.company.streams.length||
     s.bag.some(id=>R.parts[id].tf>=gpu.tf)||R.reason(s,'buy',gpu.id))return;
+ const q=vectorPreview(s);
+ if(q&&(q.after.income>q.old.income+.01||q.before>=20&&q.faster<q.before/2))
+   return q.after.income>q.old.income+.01?{old:q.old,after:q.after}:q;
+}
+function vectorPreview(s){
+ const c=s.company,gpu=R.parts.gpu4,r=s.rigs[0];
+ if(!c||s.legacy||s.room||s.rigs.length!==1||c.tech<0||c.project||!r.on||r.parts.gpu!=='gpu1')return;
  const rig={...r,parts:{...r.parts,gpu:gpu.id}};
  if(R.spec(rig).warning)return;
  const steady={...s,company:{...c,archive:c.archive.map(a=>a.queue?{...a,queue:0}:a)}};
  const old=R.stats(steady).company,next=R.stats({...steady,rigs:[rig]});
  if(next.loads[r.line]>s.lines[r.line]||next.watts>next.cooling||next.company.tf<=old.tf)return;
  const after=next.company;
- if(after.income>old.income+.01)return {old,after};
+
  // At low demand the card may still remove a long wait for an update.
  const active=c.archive.find(a=>a.active);
  if(!active||!window.Tycoon)return;
  const sample={...active,stage:'draft',version:active.version+1,helper:null};
  const duration=tf=>window.Tycoon.preview(s,sample,tf).eta;
  const before=duration(old.tf),faster=duration(after.tf);
- if(before>=20&&faster<before/2)return {old,after,before,faster};
+ return {old,after,before,faster};
 }
 // Work out the split per service. A paused helper can queue new requests
 // while a different service is catching up on its backlog.
@@ -296,5 +303,96 @@ function guide(s,ui,z){
  }
  return goal('Поколение '+n,s.progress?'Продолжи обучение':'Обучи ИИ G'+n,'terminal',s.progress,1,Math.floor(s.progress*100)+'%');
 }
-window.SiliconGuide={guide,starterVector,traffic,boostParts,parcels,fmt,money,time,rigName,recommend};
+// Derive the garage checklist from the installed parts, shipments and releases.
+// No counters to migrate, no UI event can complete a step on its own.
+function chapter(s,ui,z=R.stats(s)){
+ const c=s.company;
+ if(!c||s.legacy||s.room||c.tech>=2)return null;
+ const p=c.project,rig=s.rigs[0],live=c.archive.filter(a=>a.active&&!a.contract);
+ const vector=s.rigs.some(r=>R.parts[r.parts.gpu]?.tf>=4);
+ const done=[rig.started,!!live.length,vector,live.some(a=>a.version>0),live.length>1,s.rigs.filter(r=>r.on).length>=2];
+ if(done[5])return null;
+ const steps=['Включить первый ПК','Выпустить свой ИИ','Ускорить ответы','Обновить ИИ','Выпустить второй ИИ','Включить второй ПК']
+   .map((title,i)=>({title,done:!!done[i]}));
+ const ch={title:'Компания в гараже',steps,index:steps.findIndex(t=>!t.done),goal:'',detail:'',action:'',arg:'',spot:'',selector:'',app:''};
+ const point=(goal,detail='',action='',arg='',selector='')=>Object.assign(ch,{goal,detail,action,arg,
+   selector:selector||(action?'[data-do="'+action+'"]'+(arg!==''?'[data-arg="'+arg+'"]':''):'')});
+ const physical=(goal,spot,detail='')=>Object.assign(ch,{goal,spot,detail,selector:'[data-spot="'+spot+'"]'});
+ const company=ui.panel==='company',shop=ui.panel==='shop';
+ const inside=ui.area==='office'||company||shop||ui.panel==='shipments'||ui.panel==='computer';
+ const to=(app,goal,detail='')=>{
+   ch.app=app;
+   if(!inside)return physical('Открой компьютер',ui.area==='hall'?'computer':'terminal',goal);
+   if(ui.panel==='computer')return point(goal,detail,'osApp',app,'#pc-apps [data-do="osApp"][data-arg="'+app+'"]');
+   return point('На рабочий стол',goal,'osMin','',company&&app==='shop'&&ch.index===2?'.ai-vector [data-do="osMin"]':'');
+ };
+ const bench=()=>{
+   if(inside)return point('К верстаку','Продолжи сборку ПК.','desk','','#pc-exit');
+   if(ui.area==='hall')return physical('Открой ПК №'+(s.selected+1),'machine');
+   const g=guide(s,ui,z);
+   return physical(g.text,s.bag.includes(g.target)&&ui.shelfPages>1&&Math.floor(s.tray.indexOf(g.target)/W.shelfSize)!==ui.shelf?'shelf':g.target);
+ };
+ if(s.fault||s.temp>=45||s.tripped.some(Boolean))return null;
+ const needsBench=s.rigs[s.selected];
+ if(!done[0]||ui.held||!needsBench.on&&(!needsBench.started||!z.tf)&&!s.orders.length){
+   ch.index=s.selected?5:done[0]&&done[1]?2:0;
+   return bench();
+ }
+ if(s.orders.length){
+   if(s.orders.some(o=>o.id==='case'))ch.index=5;
+   if(shop)return point('Открой доставку','Заказ уже оплачен.','delivery','',ui.tab===4&&!s.cart.length?'.bl-receipt [data-do=delivery]':'.bl-orders');
+   if(company&&ui.tab===1&&!p)return point('Открой доставку','Заказ уже оплачен.','delivery');
+   if(ui.panel!=='shipments')return to('shipments','Открой доставку');
+   return s.orders.some(o=>!o.left)?point('Забери заказ','Детали появятся на верстаке.','receiveAll'):
+     point('Заказ в пути','До доставки '+time(Math.min(...s.orders.map(o=>o.left))));
+ }
+ if(s.rigs.length===1&&s.bag.includes('gpu4')&&!vector){ch.index=2;return bench()}
+ if(p){
+   ch.index=!live.length?1:p.version?3:4;
+   if(!company||ui.tab!==0){
+     if(company&&ui.tab===1)return point('Открой проект','','aiProject');
+     return to('studio','Открой AI Studio');
+   }
+   if(ui.aiCancel||ui.aiTeam||p.contract)return point('Открыт проект','Заверши работу или вернись к своему ИИ.');
+   if(p.stage==='training')return point('ИИ учится','До проверки '+time(z.company.eta));
+   if(p.stage==='event')return point('Выбери решение','Сравни время и результат.','','','.wb-event .ai-control');
+   if(p.stage==='ready'){
+     if(!ui.aiChecking)return point('Проверь ответ','','aiCheck');
+     if(window.Tycoon?.preview(s,p,z.company.tf).defect)return point('Исправь ошибку','Правка займёт немного времени.','aiFix');
+     return point('Выпусти ИИ','За каждый ответ тебе будут платить.','aiRelease');
+   }
+   if(ui.aiConcept)return point('Выбери идею','Определи, кому будет помогать ИИ.','aiProject');
+   if(c.tech<0&&!p.styleChosen)return point('Выбери стиль','Сравни два ответа.','','','.wb-style-choices');
+   if(p.version&&!p.styleChosen&&!ui.aiManual&&window.Tycoon?.feedback(s,p))return point('Что исправляем?','Сравни стили с просьбой пользователя.','','','.wb-modes');
+   return point('Начни обучение',p.version?'Сравни ответ с просьбой пользователя.':'Стиль можно поменять до старта.','aiStart');
+ }
+ if(s.cart.length){
+   if(s.cart.includes('case'))ch.index=5;
+   if(!shop)return to('shop','Открой Байтолёт','Проверь товары в корзине.');
+   if(ui.tab!==4)return point('Проверь корзину','','tab',4,'.bl-cart');
+   const bill=R.cartSummary(s);
+   return bill.problem?point('Проверь заказ',bill.problem):point('Оплати заказ','Итого '+money(bill.total),'checkout');
+ }
+ if(live.length&&(!vector||live.length>=2)){
+   const pc=vector;
+   ch.index=pc?5:2;
+   if(pc&&s.rigs.length>1)return bench();
+   if(shop){
+     const tab=pc?2:0;
+     if(ui.tab!==tab)return point(pc?'Открой «Системы»':'Открой видеокарты','','tab',tab);
+     return pc?point('Добавь комплект','Детали для второго ПК попадут в корзину.','cartPC'):
+       point('В корзину · Вектор 4','Платишь только при оформлении.','cartAdd','gpu4');
+   }
+   if(pc&&company){
+     const cost=R.pcRecipe(s).reduce((n,id)=>n+R.parts[id].price,0);
+     if(cost>s.cash)return point('Копим на второй ПК','Осталось заработать '+money(cost-s.cash));
+     return point('Выбери второй ПК','В магазине проверь состав комплекта.','buyPC');
+   }
+   return to('shop','Открой Байтолёт',pc?'В магазине выбери комплект ПК.':'В магазине выбери Вектор 4.');
+ }
+ if(!company||![1,3].includes(ui.tab))return to('models','Открой «Мои ИИ»');
+ if(!done[3]&&live.length)return point('Обнови ИИ','Попробуй выполнить просьбу пользователя.','aiUpdate',live[0].id);
+ return point('Создай ещё ИИ','Выбери другую задачу.','aiNew');
+}
+window.SiliconGuide={guide,chapter,vectorPreview,starterVector,traffic,boostParts,parcels,fmt,money,time,rigName,recommend};
 })();

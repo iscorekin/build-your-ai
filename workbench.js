@@ -15,23 +15,82 @@ const wrap=(a,b,kind='')=>'<div class="wb '+kind+'">'+split(a,b)+'</div>';
 function badge(s,p,edit=false){
  const own=s.company.tech<0?'Твой первый ИИ':'Твой ИИ';
  const label=p.contract?'Заказ · '+esc(p.contract.client):own;
- const name=p.contract?'Разовая оплата '+money(p.contract.payout):'<bdi>'+esc(p.name)+'</bdi>'+(p.version?' '+version(p):'');
+ const name=p.contract?'Разовая оплата '+money(p.contract.payout):'<bdi title="'+esc(p.name)+'">'+esc(p.name)+'</bdi>'+(p.version?'<em>'+version(p)+'</em>':'');
  return '<div class="wb-owner">'+face(p.icon)+'<div><span>'+label+'</span><b>'+name+'</b></div>'+
    (edit?button('Изменить','aiConcept','','ai-link'):'')+'</div>';
 }
-// The reply is derived from remaining work, including on a restored save.
-const attempts=[
- 'Допустим, у нас две пиццы. Можно я съем обе?',
- 'Стоп. Сначала нарежу обе пиццы на одинаковые кусочки.',
- 'По 12 кусочков в каждой! Осталось сравнить 9 и 8.'
-];
-function dialog(p,v,empty=false,learning=false){
- const trial=learning?Math.min(attempts.length-1,Math.floor(attempts.length*(1-p.left/p.total))):-1;
- const label=empty?'До обучения':learning?'Попытка '+(trial+1):p.stage==='ready'?'Ответ за '+latency(v.ms):'Пример · '+latency(v.ms);
- const answer=empty?'Потому что больше.':learning?attempts[trial]:v.answer;
+const fractions=p=>!p.contract&&!p.arch&&!p.type&&!p.topic&&!p.audience&&p.version<2;
+const lessonModes=[plans[0],modes[1],modes[2],plans[1]];
+const modeName=(p,i)=>(fractions(p)?lessonModes:modes)[i];
+const modeIndex=p=>recipes.findIndex(points=>same(p,points));
+function dialog(p,v,empty=false){
+ const label=empty?'До обучения':p.stage==='ready'?'Ответ за '+latency(v.ms):'Пример · '+latency(v.ms);
  return '<div class="ai-dialog wb-talk"><div class="ai-ask"><b>'+persona[p.audience]+'</b>'+esc(v.prompt)+'</div>'+
-  '<div aria-live="polite" class="ai-reply'+(empty||trial===0?' wb-raw':'')+'"><b>'+
-   label+'</b>'+esc(answer)+'</div></div>';
+  '<div class="ai-reply'+(empty?' wb-raw':'')+'"><b>'+label+'</b>'+esc(empty?'Потому что больше.':v.answer)+'</div></div>';
+}
+function approach(p){
+ return ['Покажу, как получить общий знаменатель.','Объясню, что значит каждая доля.','Сразу дам ответ без разбора.','Оставлю только числа и вывод.'][modeIndex(p)]||'Проверю свой способ сравнения.';
+}
+function lessonQuestion(v,p){
+ return '<div class="ai-ask"><b>'+persona[p.audience]+'</b>'+esc(v.prompt)+'</div>';
+}
+// Each segment uses the work that was actually completed, including after a reload.
+function notebook(s,p,z,v,checked){
+ const mode=modeIndex(p),briefer=mode===3,fast=mode===2;
+ const share=Math.min(1,Math.max(0,1-p.left/p.total));
+ const n=checked?3:Math.min(2,Math.floor(share*3));
+ const example=fractions(p);
+ const rows=!example?T.milestones(p):briefer?['Убрать длинное вступление','Оставить сравнение чисел','Уложить вывод в одну фразу']:
+  mode===0?['Найти общий знаменатель','Показать, как меняются дроби','Объяснить разницу в долях']:
+  mode===1?['Запомнить обе дроби','Уточнить размер доли','Сравнить одинаковые доли']:
+  fast?['Найти в вопросе числа','Убрать пояснения','Проверить скорость']:
+  ['Разобрать вопрос','Сопоставить дроби','Составить ответ'];
+ const notes=rows.map((line,i)=>'<li class="'+(i<n?'done':i===n?'current':'')+'"><b>'+(i<n?'✓':i+1)+'</b>'+line+'</li>').join('');
+ const bar=(label,den,fill,numerator)=>{
+   const split=n>0;
+   const count=split?12:den;
+   const cells=Array.from({length:count},(_,i)=>'<i class="'+(i<fill*count/den?'filled':'')+'"></i>').join('');
+   return '<div><b>'+label+'</b><span>'+cells+'</span><strong>'+(n>1&&v.score>6?numerator+'/12':split?'?/12':'?')+'</strong></div>';
+ };
+ const diagram='<div class="wb-fractions">'+bar('¾',4,3,9)+bar('⅔',3,2,8)+'</div>';
+ const method=p.arch?(p.arch==='facts'?'Проверка фактов':'Долгая память'):mode<0?'Свой способ':modeName(p,mode);
+ const identity=badge(s,p)+'<div class="ai-dialog wb-talk">'+lessonQuestion(v,p)+'</div>';
+ const left=identity+(example?diagram:'')+'<ol class="wb-journal">'+notes+'</ol>';
+ const label='<b class="wb-method">'+method+'</b>';
+ const helper=teammate(s,p,z);
+ const reminder=p.upgrade&&p.cost?note('За обучение списано '+money(p.cost)):'';
+ const ongoing=example?'Поймёт ли студент ответ? Справится ли ПК?':'Проверь ответ и прогноз дохода перед выпуском.';
+ const done=title('Готово к проверке')+note(v.defect?'Проверь, не потерялись ли детали.':ongoing)+
+   primary('Проверить ответ','aiCheck');
+ const before=briefer?['Слишком много слов…','Сравню числа без длинного объяснения.','Теперь добавлю короткий вывод.']:
+   ['Сравнить четвёртые и третьи напрямую не выйдет.','Разделю обе пиццы на одинаковые кусочки.','Теперь надо объяснить, что получилось.'];
+ const preview='<div class="wb-attempt"><b>Проба '+(n+1)+'</b>'+before[n]+'</div>';
+ const cancel=s.company.tech<0?'':button('Отменить проект','aiConfirm','','ai-link wb-cancel');
+ const right=label+(checked?done:s.company.tech<0?preview+progress(s,p,z,v):progress(s,p,z,v))+cancel;
+ return wrap(left+reminder+helper,right,'wb-notebook wb-first');
+}
+function lessonReview(s,p,z,v,old,feedback){
+ const q=T.forecast(s,p,z.company.tf),a=q.before,b=q.after;
+ const line=(version,result,prior)=>'<div class="ai-reply'+(prior?' wb-past':'')+'"><b>'+version+' · '+latency(result.ms)+'</b><span>'+esc(result.answer)+'</span></div>';
+ const left=badge(s,p)+'<div class="ai-dialog wb-talk">'+lessonQuestion(v,p)+(old?line(version(old),a,true):'')+line(version(p),b,false)+'</div>';
+ const reaction=feedback?esc(feedback.name)+' · '+esc(feedback.text):'Что понял студент?';
+ const assessment=feedback?(feedback.met?(feedback.bonus?'По просьбе · +'+feedback.bonus+' чел.':'Просьба выполнена'):
+   v.defect&&same(p,recipes[feedback.mode])?'Просьба ждёт исправления':'Для просьбы выбери «'+modeName(p,feedback.mode)+'»'):
+   v.score>=9?'Понятно, откуда взялись числа.':v.score>6?'Ответ понятен. Не хватает шагов.':'Не понял, как решить задачу.';
+ const grade='Ответ '+(old?a.score+' → ':'')+b.score+'/10';
+ const issues=v.defect&&z.company.tf?button('Исправить · '+esc(v.defect)+' · '+time(v.fixTime),'aiFix','','wb-lesson-fix'):'';
+ const info='<div class="wb-verdict" data-met="'+((feedback?feedback.met:v.score>6)?'yes':'no')+'"><strong>'+assessment+'</strong><b>'+grade+'</b></div>';
+ const measure=fmt(b.served)+' из '+fmt(b.demand)+' отв/с';
+ const moneyLine=(old?money(a.income)+' → ':'')+rate(b.income);
+ const wait=b.demand-b.served;
+ const queue=wait>.05?' · '+fmt(wait)+' ждут':' · хватит на всех';
+ const forecast='<div class="wb-lesson-flow"><span>После выпуска'+queue+'</span><div><b>'+measure+'</b><strong class="wb-income">'+moneyLine+'</strong></div></div>';
+ const launch=primary(old?'Выпустить '+version(p):'Выпустить и увидеть доход','aiRelease');
+ const revise=button('Доработать','aiRevise','','wb-revise');
+ const choice=actions(revise,launch);
+ const why=!v.defect&&feedback?.met&&b.score<a.score&&modeIndex(p)===3?'Кратко, но без разбора по шагам.':'';
+ const extra=old?(why?note(why):outcome(s,p,q)):note('Первый выпуск принесёт $50. Дальше платят за ответы.');
+ return wrap(left,'<div class="ai-feedback">'+reaction+'</div>'+info+forecast+extra+issues+choice,'wb-lesson-check wb-launch');
 }
 // Called only after aiNew, never while rendering an existing draft.
 function suggest(s,focus){
@@ -97,6 +156,7 @@ function train(s,z,v){
    const price=g.affordable?'Списать '+money(g.cost):'Не хватает '+money(Math.ceil(g.cost-s.cash));
    return button('Обучить '+version(p)+' · '+time(g.eta)+'<span class="wb-cost">'+price+'</span>','aiStart','','prime','',!g.affordable);
  }
+ if(T.willEvent(s,p)&&Rules.projectTF(s,z))return primary('Подготовить данные '+version(p),'aiStart');
  return Rules.projectTF(s,z)?primary('Обучить'+(s.company.project.version?' '+version(s.company.project):'')+' · '+time(v.eta),'aiStart'):power(s,z);
 }
 function technology(s,p,tf,old,ui){
@@ -123,7 +183,7 @@ function technology(s,p,tf,old,ui){
    primary('К настройке '+pick.version+' ›','aiProject'),'wb-project wb-launch wb-generation');
 }
 function first(s,p,z,v){
- const selected=picked(p);
+ const selected=p.revising?p.styleChosen:picked(p);
  const buttons=firstStyles.map((points,i)=>{
    const preview=T.forecast(s,{...p,points},z.company.tf).after;
    const active=selected&&same(p,points);
@@ -131,15 +191,20 @@ function first(s,p,z,v){
    return button('<span class="wb-radio"></span><span><b>'+plans[i]+'</b><small>'+detail+'</small></span>'+
      '<strong>'+fmt(preview.served)+' отв/с</strong>','aiWizardStyle',i,'wb-plan'+(active?' wb-selected':''));
  });
- return wrap(badge(s,p,true)+dialog(p,v,!selected),
-  title('Как научим бота отвечать?')+note('ПК отвечает многим сразу. Студенты платят за каждый ответ.')+
-  buttons.join('')+(selected?train(s,z,v):'<div class="wb-choose">Выбери стиль ответа</div>'),'wb-first');
+ const method=selected?'<div class="ai-reply"><b>План ответа</b>'+approach(p)+'</div>':
+  p.revising?'<div class="ai-reply"><b>Прошлая проба · '+v.score+'/10</b>'+esc(v.answer)+'</div>':
+  '<div class="ai-reply wb-raw"><b>До обучения</b>Потому что больше.</div>';
+ const idea=p.revising?title('Доработка · смени подход')+note('Повторное обучение займёт '+time(v.eta)+'. Деньги не спишутся.'):
+  title('Как научим бота отвечать?')+note('ПК отвечает многим сразу. Студенты платят за каждый ответ.');
+ return wrap(badge(s,p,!p.revising)+'<div class="ai-dialog wb-talk">'+lessonQuestion(v,p)+method+'</div>',
+  idea+
+  '<div class="wb-style-choices">'+buttons.join('')+'</div>'+(selected?train(s,z,v):'<div class="wb-choose">Выбери стиль ответа</div>'),'wb-first');
 }
 function progress(s,p,z,v){
  const a=z.company;
  const track='<div class="ai-bar"><i style="display:block;width:'+100*(1-p.left/p.total)+'%"></i></div>';
  if(s.company.tech<0)return title('Обучаем ИИ')+track+(Number.isFinite(a.eta)?note('До проверки · '+time(a.eta)):power(s,z))+
-   note('Когда бот научится, ты проверишь его ответ и решишь, пора ли выпускать.');
+   note('Выполнено '+Math.floor((1-p.left/p.total)*3)+' из 3 шагов');
  const tf=Rules.projectTF(s,z);
  const plans=shares.map(n=>T.plan(s,tf,n));
  const q=plans.find(k=>k.share===s.company.share);
@@ -156,8 +221,11 @@ function progress(s,p,z,v){
      (offer.limit?' · на сдачу '+spare(fix):''),'ai-deadline wb-fix'):
      note(score+' · '+timing,'ai-deadline'+(warning?' ai-late':''));
  }
+ const old=p.version&&s.company.archive.find(a=>a.line===p.line&&a.active);
+ const stream=old&&a.streams.find(t=>t.id===old.id);
+ const flow=stream&&stream.served&&s.rigs.length===1&&!s.room?version(old)+' на связи · '+fmt(stream.served)+' отв/с':powerNote(q,plans);
  return '<div class="wb-power">'+status+deadline+title('Мощность на обучение')+shareButtons(s,plans)+
-   note(powerNote(q,plans),'ai-power-note')+'</div>';
+   note(flow,'ai-power-note')+'</div>';
 }
 // A short route before fast training finishes, without silently changing the budget.
 function loftChoice(s,p,tf,team){
@@ -259,7 +327,8 @@ function ready(s,p,z,v,old,feedback,brief,forecast){
  if(brief&&!clientRisk(p,forecast))out+=brief;
  if(first)out+=note('За первый выпуск получишь $50. ИИ останется твоим и начнёт зарабатывать на ответах.');
  if(forecast)out+=p.upgrade||clientRisk(p,forecast)?impact(p,forecast):tradeoff(forecast);
- return out+primary(p.version?'Выпустить '+version(p):'Выпустить для '+audienceGenitive[p.audience],'aiRelease');
+ if(T.canRevise(p))return out+actions(button('Доработать','aiRevise'),primary(p.version?'Выпустить '+version(p):'Выпустить','aiRelease'));
+ return out+primary(first?'Выпустить и увидеть доход':p.version?'Выпустить '+version(p):'Выпустить для '+audienceGenitive[p.audience],'aiRelease');
 }
 function compression(s,p,z,q){
  const choices=[false,true].map((compressed,i)=>{
@@ -295,7 +364,7 @@ function trial(p,ui,old,q,editing,tech=false){
  const versions=old?'<div class="wb-versions">'+[old,p].map((a,i)=>
    button(version(a),'aiWizardVersion',i,(i===(previous?0:1)?'ai-on':''),'Ответ '+version(a))).join('')+'</div>':'';
  const who='<bdi>'+esc(p.name)+'</bdi>';
- const label=editing?button(who+' <small>'+(old?'Изменить':'Изменить идею')+'</small>','aiConcept','','ai-link wb-rename'):'<b>'+who+'</b>';
+ const label=editing&&!p.revising?button(who+' <small>'+(old?'Изменить':'Изменить идею')+'</small>','aiConcept','','ai-link wb-rename'):'<b>'+who+'</b>';
  const link=tech?button((p.upgrade?p.arch==='facts'?'Факты':'Память':'Технология')+' ›','aiTechnology','','wb-tech'):'';
  return '<div class="wb-test">'+(tech?'':face(p.icon))+label+link+versions+'</div>'+
    '<div class="ai-dialog wb-talk"><div class="ai-ask"><b>'+persona[p.audience]+'</b>'+esc(v.prompt)+'</div>'+
@@ -351,7 +420,7 @@ function styles(p,manual,explain){
  if(manual)return (explain?note('6 очков на всё. Коснись деления, чтобы перенести очки.'):'')+
     '<div class="ai-mix">'+allocation(p)+'</div>';
  return '<div class="wb-modes">'+recipes.map((points,i)=>
-   button(modes[i],'aiWizardMode',i,same(p,points)?'ai-on':'')).join('')+'</div>';
+   button(modeName(p,i),'aiWizardMode',i,same(p,points)?'ai-on':'')).join('')+'</div>';
 }
 const spare=q=>q.margin<.1?'&lt;'+fmt(.1)+' с':fmt(q.margin)+' с';
 function advice(s,p,q,tf,prefix){
@@ -406,13 +475,15 @@ function orderDraft(s,ui,p,z){
 }
 function draft(s,ui,p,z,v,old,feedback,brief,forecast){
  if(p.contract)return orderDraft(s,ui,p,z);
- const review=feedback?'<div class="ai-feedback"><b>'+esc(feedback.name)+' · '+version(old)+'</b> '+esc(feedback.text)+'</div>':'';
+ const lesson=fractions(p)&&old&&!s.room;
+ const review=feedback?'<div class="ai-feedback">'+(lesson?'<strong>Что исправляем?</strong><br>':'')+'<b>'+esc(feedback.name)+' · '+version(old)+'</b> '+esc(feedback.text)+'</div>':'';
  const risk=clientRisk(p,forecast);
  const notice=risk?note(risk,'ai-warn'):brief||review||title(T.audiences[p.audience]+' · '+T.topics[p.topic]);
  const manual=ui.aiManual;
  const finetune=button(manual?'К стилям ответа':'Настроить вручную','aiWizardManual','','ai-link');
  const choose=styles(p,manual,!old);
- return notice+choose+verdict(p,old,v,feedback)+(forecast?tradeoff(forecast):'')+(old?
+ const advice=lesson&&feedback?note(same(p,recipes[feedback.mode])?'Стиль подходит'+(feedback.reward?' · +'+feedback.reward+' чел. при успехе':''):'Попробуй «'+modeName(p,feedback.mode)+'»','wb-advice'):verdict(p,old,v,feedback);
+ return notice+choose+advice+(forecast?tradeoff(forecast):'')+(old?
   '<div class="wb-update">'+finetune+train(s,z,v)+'</div>':finetune+train(s,z,v));
 }
 function render(s,ui,z){
@@ -422,10 +493,13 @@ function render(s,ui,z){
  if(editing&&ui.aiConcept&&!p.contract)return concept(s,p,v,tf);
  if(editing&&c.tech<0)return first(s,p,z,v);
  const old=p.version&&c.archive.find(a=>a.line===p.line&&a.version===p.version-1);
- const tech=editing&&!ui.aiCancel&&old?.active&&ClientJobs.available(s);
+ const tech=editing&&!p.revising&&!ui.aiCancel&&old?.active&&ClientJobs.available(s);
  if(tech&&ui.aiTechnology)return technology(s,p,tf,old,ui);
  const feedback=old&&T.feedback(s,p);
+ const held=!s.legacy&&!s.room&&!p.contract&&!ui.aiCancel&&!ui.aiChecking&&p.stage==='ready';
  if(!ui.aiCancel&&p.stage==='event')return eventScene(s,p,tf,v,feedback);
+ if(!s.legacy&&!ui.aiCancel&&!p.contract&&(p.stage==='training'||held))return notebook(s,p,z,v,held);
+ if(!s.legacy&&!s.room&&!ui.aiCancel&&fractions(p)&&(c.tech<0||old)&&p.stage==='ready')return lessonReview(s,p,z,v,old,feedback);
  const brief=s.room>=1&&!s.legacy?DemoDay.brief(s,ui,p,v):'';
  const intro=p.contract?note(esc(p.contract.task)+' · '+esc(T.audiences[p.audience])):
    c.tech>=0?note(esc(T.types[p.type])+' для '+audienceGenitive[p.audience]+' · '+esc(T.topics[p.topic])):'';
@@ -435,8 +509,12 @@ function render(s,ui,z){
  const terms=order?'<div class="wb-order-client">'+
    '<b>'+esc(order.client)+' · '+money(order.payout)+'</b><span>'+(p.planning?'Расчёт':'Заказ принят')+'</span></div>'+
    note(esc(order.task)+' · от '+order.min+'/10 · <span>'+(order.limit?(p.planning?time(p.due)+' со старта':'осталось '+time(p.due)):'без срока')+'</span>'):'';
- const screen=forecast?trial(p,ui,old,forecast,editing,tech)+projection(s,p,forecast,tf,ui.aiDetails):
-   (terms||badge(s,p,editing&&!p.contract&&!ui.aiCancel)+(p.upgrade&&p.cost?note('За обучение списано '+money(p.cost)):(old?'':intro)))+dialog(p,v,false,c.tech<0&&p.stage==='training')+
+ const lesson=editing&&fractions(p)&&old&&!s.room&&forecast;
+ const plan=p.revising&&!p.styleChosen?'<b>Доработка · прошлая проба</b><span>'+esc(v.answer)+'</span>':'<b>План '+version(p)+'</b><span>'+approach(p)+'</span>';
+ const screen=lesson?badge(s,p,!p.revising)+'<div class="ai-dialog wb-talk">'+lessonQuestion(v,p)+
+    '<div class="ai-reply wb-past"><b>'+version(old)+' · '+latency(forecast.before.ms)+'</b><span>'+esc(forecast.before.answer)+'</span></div>'+
+    '<div class="ai-reply">'+plan+'</div></div>':forecast?trial(p,ui,old,forecast,editing,tech)+projection(s,p,forecast,tf,ui.aiDetails):
+   (terms||badge(s,p,editing&&!p.contract&&!ui.aiCancel&&!p.revising)+(p.upgrade&&p.cost?note('За обучение списано '+money(p.cost)):(old?'':intro)))+dialog(p,v)+
     (editing&&!order&&v.insight?note(esc(v.insight),'ai-market'):'');
  const team=ui.aiCancel?'':teammate(s,p,z);
  const left=screen+(speedWarning?note(p.broadcast||forecast?.after.client?'Обычный спрос падает на треть.':'На полной скорости спрос падает на треть.','wb-hint'):'')+
@@ -459,7 +537,7 @@ function render(s,ui,z){
    else right=ready(s,p,z,v,old,feedback,brief,forecast);
    if(c.tech>=0&&!order&&!(editing&&ui.aiManual))right+=button('Отменить проект','aiConfirm','','ai-link wb-cancel');
  }
- return wrap(left,right,c.tech<0?'wb-first':forecast?'wb-project wb-launch'+(tech?' wb-tweak':p.upgrade?' wb-publish':''):order?'wb-project wb-order':'wb-project');
+ return wrap(left,right,c.tech<0?'wb-first':forecast?'wb-project wb-launch'+(lesson?' wb-lesson-edit':tech?' wb-tweak':p.upgrade?' wb-publish':''):order?'wb-project wb-order':'wb-project');
 }
 function action(s,ui,key,arg){
  if(key==='aiWizardVersion'){ui.aiPrevious=arg===0;return}

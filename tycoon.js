@@ -19,6 +19,23 @@ function example(p){
  const row=sample?D.followups[i][sample-1]:D.fractions;
  return [D.examples[i][0],...row,D.examples[i][5]];
 }
+const attempts=[
+ [['Сравнить знаменатели','Привести к общим долям'],['Разделить пиццу на дольки','Посчитать дольки в половине'],['Взять две пятых','Перевести в десятые']],
+ [['Вспомнить лес эльфа','Поискать кольцо у дуба'],['Найти следы у дуба','Проследить путь эльфа'],['Найти место у реки','Выбрать снасть для кольца']],
+ [['Найти номер заказа','Уточнить время доставки'],['Проверить способ доставки','Уточнить квартиру соседа'],['Найти пункт самовывоза','Подсказать дорогу']],
+ [['Выяснить границы цикла','Посчитать шаги с нуля'],['Посчитать имена в списке','Найти последний индекс'],['Проверить порядок имён','Найти лишний шаг']],
+ [['Проверить кеш текстур','Сравнить деревья в лесу'],['Отобрать дальние деревья','Упростить форму кроны'],['Проверить тени вблизи','Подобрать размер карты теней']],
+ [['Сравнить номера чеков','Различить две кассы'],['Сверить номер и кассу','Проверить повторную отправку'],['Сверить даты продаж','Различить чеки разных дней']],
+];
+// Authored training goals, not assertions that the model got them right.
+function milestones(p){
+ const q=attempts[p.type*3+p.topic][current(p)?sampleOf(p):0];
+ const [logic,context,speed]=p.points;
+ const style=p.arch==='facts'?'Проверить вывод':p.arch==='memory'?'Учесть прошлый разговор':
+   speed>Math.max(logic,context)?'Ответить одной фразой':context>logic?'Сохранить важные детали':
+   logic>context?'Объяснить по шагам':'Сократить объяснение';
+ return [...q,style];
+}
 const shares=[25,50,75,100];
 const rates=[.08,.115,.14];
 const seconds=(work,tf)=>work?(tf?work/tf:Infinity):0;
@@ -62,7 +79,7 @@ const edition=a=>a?.major?{major:a.major,offset:a.offset}:{};
 const inherit=a=>a?.arch?{...edition(a),arch:a.arch,compressed:a.compressed}:{};
 const load=p=>(p.arch==='facts'?1.25:p.arch==='memory'?1.5:1)*(p.compressed?.6:1);
 const useMemory=p=>p?.arch==='memory'?1.35:1;
-const canUpgrade=(s,p,prev)=>!!(clientOpen(s)&&p?.version&&!p.id&&!p.contract&&prev?.active&&!prev.sold&&prev.version===p.version-1);
+const canUpgrade=(s,p,prev)=>!!(clientOpen(s)&&p?.version&&!p.id&&!p.revising&&!p.contract&&prev?.active&&!prev.sold&&prev.version===p.version-1);
 function chooseArchitecture(s,p,prev,kind){
  const out={...p};
  for(const k of ['upgrade','arch','major','offset','scopeId','compressed','cost','baseWork'])delete out[k];
@@ -1099,6 +1116,12 @@ function team(s,p,tf,helperId=p.helper,share=s.company.share){
  }
  return {before,after,helper:selected};
 }
+function willEvent(s,p){
+ const c=s.company;
+ return !!p&&p.stage==='draft'&&!p.revising&&!p.upgrade&&!p.contract&&c.count%2===1&&
+   !(c.count%6===1&&role(c,p)===0);
+}
+const canRevise=p=>!!(p?.stage==='ready'&&!p.id&&!p.contract&&!p.upgrade);
 function publish(s,p){
  const c=s.company,b=p.contract,prev=recent(c,p);
  const result=evaluate(c,p),{score,insight}=result;
@@ -1107,6 +1130,7 @@ function publish(s,p){
  const users=launchUsers(s,p,score,prev);
  const reviews=reviewsFor(s,p,result);
  if(prev)prev.active=false;
+ delete p.revising;
  delete p.venue;
  delete p.broadcast;
  c.archive.unshift({...p,id:++c.count,edition:32,score,reviews,insight,payout,users,age:0,active:!b,queue:prev?.queue||0});
@@ -1119,7 +1143,7 @@ function publish(s,p){
 function edit(s,p,arg){
  const c=s.company;
  if(!arg||typeof arg!=='object')return 'Проверь параметры';
- const locked=p.contract||p.version||c.tech<0;
+ const locked=p.contract||p.version||p.revising||c.tech<0;
  const next={};
  if('venue' in arg){
    if(s.room<1||s.legacy||p.contract||!int(arg.venue,2))return 'Проверь параметры';
@@ -1185,6 +1209,7 @@ function act(s,key,arg,z){
      }
      break;
    case 'aiHelper':
+     if(p?.revising)return 'Помощник уже участвовал в обучении';
      if(c.count<2||p?.stage!=='draft')return 'Выбери помощника до обучения';
      if(arg!==0){
        if(!product?.active)return 'Нужен работающий ИИ';
@@ -1229,6 +1254,12 @@ function act(s,key,arg,z){
      if(c.tech<0||!shares.includes(arg))return 'Выбери долю';
      c.share=arg;
      break;
+   case 'aiRevise':
+     if(!canRevise(p))return 'Доработать можно свой ИИ после проверки';
+     // Retrain the same model. Keep the helper, paid event and cleanup;
+     // no second sponsor, shortcut, random draw or duplicate award.
+     Object.assign(p,{stage:'draft',revising:true,total:0,left:0,styleChosen:false});
+     break;
    case 'aiStart':
      if(p?.stage!=='draft')return 'Сначала выбери проект';
      if(!tf)return 'Включи ПК';
@@ -1243,8 +1274,7 @@ function act(s,key,arg,z){
      delete p.planning;
      delete p.previousShare;
      p.total=p.left=work(c,p,s);
-     const redundant=c.count%6===1&&role(c,p)===0;
-     p.stage=!p.upgrade&&!p.contract&&!redundant&&c.count%2===1?'event':'training';
+     p.stage=willEvent(s,p)?'event':'training';
      break;
    case 'aiEvent':{
      const option=p?.stage==='event'&&eventInfo(c,p).options.find(o=>o.key===arg);
@@ -1346,6 +1376,7 @@ function restore(s,raw){
  // Resolve references only after restoring the whole archive and its grades.
  for(const a of c.archive)if(current(a))a.reviews=reviewsFor({company:c},a,a);
  c.project=readProject(raw.project);
+ if(c.project&&!c.project.contract&&!c.project.upgrade&&c.project.stage!=='event'&&raw.project.revising===true)c.project.revising=true;
  if(c.project?.stage==='draft'&&!c.project.contract&&!c.project.version&&c.tech>=0&&raw.project.autoName===true)c.project.autoName=true;
  if(c.project&&!c.project.contract&&sold.has(c.project.line))c.project=null;
  if(c.project?.arch){
@@ -1383,7 +1414,7 @@ function restore(s,raw){
  }
  return c;
 }
-const api={...D,rates,generation,version,edition,subscriptions,subscriptionOffer,clients,clientPlan,clientStyle,festival,bid,peak,create,restore,demoBlock,request,feedback,reviews,helper,helpers,profession,team,compare,forecast,audiencePlans,connected,plan,preview,quote,orderPlan,market,event,stats,tick,act};
+const api={...D,milestones,canRevise,willEvent,rates,generation,version,edition,subscriptions,subscriptionOffer,clients,clientPlan,clientStyle,festival,bid,peak,create,restore,demoBlock,request,feedback,reviews,helper,helpers,profession,team,compare,forecast,audiencePlans,connected,plan,preview,quote,orderPlan,market,event,stats,tick,act};
 if(typeof window!=='undefined')window.Tycoon=api;
 if(typeof module!=='undefined')module.exports=api;
 })();

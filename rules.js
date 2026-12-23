@@ -595,6 +595,17 @@ function reason(s,action,arg) {
       return gate(s,part)||reserve(s,part.price,[arg])||(part.slot==='kit'&&capacity(s)+part.count>rooms[s.room].limit?'Нет места для техники':'');
     case 'cartAdd':
       return locked(s,part)||(part.count&&part.count+cartSummary(s).seats+capacity(s)>rooms[s.room].limit?'Нет места для техники':'');
+    case 'cartBoost': {
+      if(!Array.isArray(arg)||!arg.length||arg.length>2||new Set(arg).size!==arg.length||
+         arg.some(id=>!['ram12','gpu8'].includes(id)))return 'Проверь состав комплекта';
+      for(const id of arg){
+        if(s.cart.includes(id)||s.bag.includes(id)||s.orders.some(o=>o.id===id)||r.parts[parts[id].slot]===id)
+          return 'Эта деталь уже есть';
+        const error=reason(s,'cartAdd',id);
+        if(error)return error;
+      }
+      return '';
+    }
     case 'cartPC': {
       const ids=pcRecipe(s);
       if(!ids.length)return 'Сначала собери ПК';
@@ -801,6 +812,7 @@ function act(s,action,arg) {
     case 'open':s.orders[arg].open=true;break;
     case 'collect':receive(s,s.orders.splice(arg,1)[0]);break;
     case 'cartAdd':s.cart.push(arg);break;
+    case 'cartBoost':s.cart.push(...arg);break;
     case 'cartPC':s.cart.push(...pcRecipe(s));break;
     case 'cartLess':s.cart.splice(s.cart.lastIndexOf(arg),1);break;
     case 'cartRemove':s.cart=s.cart.filter(id=>id!==arg);break;

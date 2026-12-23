@@ -183,6 +183,7 @@
     listen();
     const adapter = window.SiliconHost;
     const query = new URLSearchParams(window.location.search);
+    if (!adapter && query.get('demo') === 'garage') localKey = KEY + ':garage';
     if (!adapter && query.get('demo') === '1') localKey = KEY + ':demo';
     if (!adapter && query.get('demo') === '2') localKey = KEY + ':demo2';
     if (!adapter && query.get('demo') === '3') localKey = KEY + ':demo3';
@@ -214,6 +215,7 @@
     api.lang = String(lang || '').toLowerCase().match(/^[a-z]{2,3}(?=[_-]|$)/)?.[0] || 'ru';
     let data = await restore();
     if (!data && continuationSeed()) {
+      api.freshDemo = true;
       data = { state: JSON.parse(JSON.stringify(continuationSeed())), at: Date.now() };
       revision = Date.now();
       put(JSON.stringify({ revision, data }));

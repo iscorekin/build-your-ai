@@ -62,7 +62,8 @@ function offline(seconds){
  R.tick(s,seconds,true);
  if(seconds>45&&(s.cash-old>=1||s.progress===1||s.fault)){
    ui.elapsed=Math.min(R.awayLimit,seconds);ui.earned=s.cash-old;
-   if(!ui.panel)open('away');
+   if(!ui.panel&&s.legacy)open('away');
+   else if(!s.legacy&&ui.earned>=1)toast('За время отсутствия +'+money(ui.earned));
  }
 }
 function pauseHost(value){
@@ -129,6 +130,7 @@ function showPanel(z,force=false){
 }
 function open(key,tab){
  const was=manual;
+ ui.tasks=false;
  if(!s.legacy&&ui.area==='office'&&ui.panel!==key)desktop.remember(s,ui);
  if(!key)desktop.leave();
  if(key==='shipments')$('toast').hidden=true;
@@ -144,6 +146,7 @@ function open(key,tab){
  ui.panel=key;ui.tab=tab||0;
  if(key==='rig')ui.parkIndex=s.selected;
  if(key!=='shop')ui.clientKit=null;
+ if(key!=='shop'||ui.tab!==0)ui.boostIds=null;
  if(key==='company')TycoonUI.open(s,ui,tab);
  ui.cancel=-1;
  if(key==='shop'&&tab===undefined){
@@ -152,7 +155,10 @@ function open(key,tab){
  }
  if(key==='exam'){answersAt=clock;ui.answers=0}
  $('veil').hidden=!key;$('hud').inert=!!key;
- if(key)showPanel(R.stats(s),true);
+ if(key){
+   const z=R.stats(s);
+   showPanel(z,true);track(z);
+ }
  else{panelHTML='';$('panel').innerHTML=''}
 }
 function change(area){
@@ -174,6 +180,7 @@ function rebuild(){
 function physical(t){return t&&['take','takeBlade','plug','remove','pull'].includes(t.action)}
 function targetFor(id){return view.targets.find(t=>t.id===id)}
 function visualTarget(){
+ if(ui.chapter?.spot&&['desk','hall'].includes(ui.area))return ui.chapter.spot;
  if(ui.area==='hall'){
    // When the company has several ways forward, point at the route offered by the visible button.
    if(!s.legacy&&!$('agenda').hidden){
@@ -340,7 +347,7 @@ function controls(){
 }
 function agenda(z){
  const btn=$('agenda');
- btn.hidden=ui.area!=='hall'||!s.company&&s.gen<0||!!s.fault;
+ btn.hidden=!!ui.chapter||ui.area!=='hall'||!s.company&&s.gen<0||!!s.fault;
  if(btn.hidden||pressing)return;
  const m=R.models[s.gen+1];
  let action='terminal',text='';
@@ -387,8 +394,52 @@ function agenda(z){
  btn.dataset.do=action;
  if(btn.textContent!==text)btn.textContent=text;
 }
+// The guide only points. Reading the checklist has no effect on the game.
+const task=document.createElement('button'),list=document.createElement('section');
+task.id='task';task.dataset.do='tasks';task.hidden=true;
+task.setAttribute('aria-controls','checklist');
+list.id='checklist';list.hidden=true;
+let suggested;
+function track(z){
+ if(pressing)return;
+ const os=$('veil').classList.contains('pc');
+ const ch=ui.chapter=SiliconGuide.chapter(s,ui,z);
+ const show=ch&&(os||!ui.panel&&['desk','hall'].includes(ui.area));
+ let target=show&&os&&ch.selector?document.querySelector(ch.selector):null;
+ if(show&&os&&ch.action==='osMin'){
+   target=document.querySelector('.ai-vector [data-do=osMin]')||target||document.querySelector('.pc-controls [data-do=osMin]');
+ }
+ if(target!==suggested)suggested?.classList.remove('ux-next');
+ target?.classList.add('ux-next');
+ suggested=target;
+ task.hidden=!show;
+ if(!show){ui.tasks=false;list.hidden=true;return}
+ if(!os)$('status').hidden=true;
+ const parent=os?$('pc-dock'):$('hud');
+ if(task.parentElement!==parent){
+   parent.insertBefore(task,os?$('pc-cash'):null);
+   (os?$('monitor'):$('hud')).append(list);
+ }
+ const count=(ch.index+1)+'/'+ch.steps.length;
+ const esc=TycoonUI.esc;
+ const hint=os&&!['computer','shop'].includes(ui.panel)&&target?'Задачи':ch.goal;
+ const label='<i></i><span>'+esc(hint)+'</span><strong>'+count+'</strong>';
+ if(task.dataset.value!==label){task.innerHTML=label;task.dataset.value=label}
+ task.title='Задачи · '+ch.title;
+ task.setAttribute('aria-expanded',String(!!ui.tasks));
+ list.hidden=!ui.tasks;
+ if(list.hidden)return;
+ const spot=targetFor(visualTarget());
+ list.classList.toggle('task-left',!!spot&&spot.x>innerWidth/2);
+ const content='<header><b>'+esc(ch.title)+'</b><button data-do="tasks" aria-label="Свернуть">×</button></header>'+
+   '<ol>'+ch.steps.map((step,i)=>'<li class="'+(step.done?'passed':ch.index===i?'current':'')+'"><b>'+
+     (step.done?'✓':i+1)+'</b>'+esc(step.title)+'</li>').join('')+'</ol>'+
+   (ch.detail?'<p>'+esc(ch.detail)+'</p>':'');
+ if(list.dataset.value!==content){list.innerHTML=content;list.dataset.value=content}
+}
 function paint(force=false){
  const z=R.stats(s);goal=guide(s,ui,z);
+ ui.chapter=SiliconGuide.chapter(s,ui,z);
  if(ui.area==='hall'&&goal.target==='rig')goal=guide(s,{...ui,area:'desk'},z);
  mark=goal.target;
  agenda(z);
@@ -403,6 +454,9 @@ function paint(force=false){
    }).join('');
  }
  $('meters').classList.toggle('hot',s.temp>30);
+ const traffic=desktop.queue(s,z);
+ if(desk&&traffic)$('meters').dataset.traffic=traffic;
+ else delete $('meters').dataset.traffic;
  let status='';
  if(s.fault||goal.alert)status=goal.text+' '+goal.value;
  else if(ui.area==='delivery'&&s.orders.length)status=goal.text+' · '+(goal.value||'Осталось '+s.orders.length);
@@ -428,10 +482,11 @@ function paint(force=false){
  $('status').classList.toggle('alert',!!goal.alert);$('status').hidden=!status;
  if($('status').dataset.value!==status){$('status').dataset.value=status;$('status').innerHTML=status}
  locationInfo(z);
- const key=[ui.area,mark,ui.held,s.selected,s.room,s.rigs.length,s.orders.length,s.tripped.some(Boolean),s.temp>30,s.progress===1].join('|');
+ const key=[ui.area,mark,ui.chapter?.spot,ui.held,s.selected,s.room,s.rigs.length,s.orders.length,s.tripped.some(Boolean),s.temp>30,s.progress===1].join('|');
  if(force||key!==layout){layout=key;controls();spots()}
  else position();
  showPanel(z);
+ track(z);
 }
 function follow(){
  const t=targetFor(visualTarget());
@@ -493,6 +548,7 @@ function studioAction(key,arg){
 }
 function action(key,arg,t){
  if(!s||external||portrait||!key)return;
+ if(key==='tasks'){ui.tasks=!ui.tasks;play('tap');track(R.stats(s));return}
  if(key==='parkInspect'&&ui.panel==='rig'&&s.rigs[arg]){
    ui.parkIndex=arg;play('tap');paint();SiliconPark.reveal();return;
  }
@@ -556,8 +612,10 @@ function action(key,arg,t){
    const cue=key==='aiRelease'?TycoonUI.releaseCue(s,s.company.archive[0]):
      prize?'ship':bid?bid.win?'correct':'wrong':key==='aiStart'||key==='aiPeak'?'train':key==='aiFix'?'repair':'tap';
    if(key==='aiRelease'||prize){
-     if(cue==='ship')burst(innerWidth*.5,innerHeight*.45,true);
-     if(s.cash>before)floater('+'+money(s.cash-before),innerWidth*.5,innerHeight*.42,true);
+     if(key!=='aiRelease'||s.legacy||s.room){
+       if(cue==='ship')burst(innerWidth*.5,innerHeight*.45,true);
+       if(s.cash>before)floater('+'+money(s.cash-before),innerWidth*.5,innerHeight*.42,true);
+     }
      prevCash=s.cash;
    }
    play(cue);
@@ -569,29 +627,18 @@ function action(key,arg,t){
    const plan=TycoonUI.boostPC(s,R.stats(s));
    if(!plan||plan.index!==Number(arg)){paint();return}
    if(!plan.cart.length){action('select',plan.index);return}
-   // Validate the complete order first. Never append it to the player's cart.
-   const trial={...s,cart:[]};
-   for(const id of plan.cart)if(R.act(trial,'cartAdd',id)){play('error');return}
-   if(R.reason(trial,'checkout')){play('error');return}
-   R.act(s,'select',plan.index);
-   for(const id of plan.cart)R.act(s,'cartAdd',id);
-   action('checkout');return;
+   if(R.act(s,'select',plan.index))return;
+   ui.boostIds=plan.cart;
+   play('tap');open('shop',0);return;
  }
  if(key==='buyPC'){
-   if(s.cart.length){open('shop',2);return}
-   const error=R.reason({...s,cart:R.pcRecipe(s)},'checkout')||R.act(s,'cartPC');
-   if(error){toast(error);play('error');return}
-   action('checkout');return;
- }
- if(key==='vector'){
-   if(!SiliconGuide.starterVector(s,R.stats(s))){paint();return}
-   action('buy','gpu4');return;
+   play('tap');open('shop',2);return;
  }
  if(!s.legacy){
    if(key.startsWith('os')){
      play('tap');desktop.command(key,arg,s,ui,open,toast);return;
    }
-   if(key==='terminal'||key==='computer'&&ui.area==='desk')key='company';
+   if(key==='terminal')key='computer';
    if(key==='delivery'){play('tap');open('shipments');return}
    if(key==='receiveAll'){
      if(ui.panel!=='shipments'||!s.orders.some(o=>!o.left))return;
@@ -644,9 +691,10 @@ function action(key,arg,t){
    play('tap');open(key);return;
  }
 
- if(['cartAdd','cartPC','cartLess','cartRemove'].includes(key)){
-   const err=R.act(s,key,arg);
+ if(['cartAdd','cartPC','cartLess','cartRemove','cartBoost'].includes(key)){
+   const err=R.act(s,key,key==='cartBoost'?ui.boostIds:arg);
    if(err){toast(err);play('error');return}
+   if(key==='cartBoost')ui.boostIds=null;
    save();paint();play('tap');
    animate($('panel').querySelector('.bl-cart b'),[{scale:1},{scale:1.3},{scale:1}],260);
    return;
@@ -666,7 +714,6 @@ function action(key,arg,t){
    ui.held=null;
    const total=Object.keys(r.parts).length;
    const step=R.parts[arg];
-   if(arg==='gpu4'&&!s.legacy&&s.rigs.length===1&&s.company.archive.length)ui.upgraded=r;
    if(t)burst(t.x,t.y);
    if(step.tf&&step.tf>1){
      play('upgrade');floater(fmt(R.spec(r).tf||step.tf)+' TF',innerWidth/2,innerHeight*.5);
@@ -686,7 +733,7 @@ function action(key,arg,t){
  }else if(key==='buy'||key==='checkout'){
    const label=key==='buy'?R.parts[arg].name:'Заказ ×'+(s.orders.length-packageCount);
    cue='order';
-   if(!s.legacy){play(cue);save();open('shipments');return}
+   if(!s.legacy){ui.receipt=s.orders.slice(packageCount);play(cue);save();paint();return}
    toast(label+' · '+s.orders.at(-1).left+' с');
    open('');
  }else if(key==='open'||key==='door')cue='box';
@@ -745,15 +792,6 @@ function action(key,arg,t){
  if(key==='fit'||key==='wire'||key==='power')P.event(key,{part:arg,rig:s.selected});
  save();rebuild();
  if(key==='fit')view.clickIn(R.parts[arg].slot);
- const firstBoot=!s.company.archive.length&&s.company.project?.stage==='draft';
- const upgraded=!s.company.project&&ui.upgraded===r&&r.parts.gpu==='gpu4';
- if(key==='power'&&r.on&&ui.upgraded===r)ui.upgraded=null;
- if(key==='power'&&!s.legacy&&r.on&&z.tf&&(firstBoot||upgraded)){
-   // Leave the boot feedback on the physical PC before the first brief opens.
-   setTimeout(()=>{
-     if(ui.area==='desk'&&!ui.panel&&!pressing&&!external&&!portrait&&r.on&&s.rigs.includes(r))open('company');
-   },800);
- }
  if(key==='installBlade')view.clickIn('blade'+(r.blades-1));
 }
 
@@ -826,6 +864,7 @@ function input(){
  document.addEventListener('contextmenu',e=>e.preventDefault());
  document.addEventListener('pointerdown',e=>{
    if(!e.isPrimary||external||portrait||e.button!==0)return;
+   if(ui.tasks&&!e.target.closest('#task,#checklist')){ui.tasks=false;list.hidden=true}
    pressing=true;canvasClick=false;SFX.unlock();$('hint').hidden=true;
    const spot=e.target.closest('[data-spot]');
    const t=spot&&targetFor(spot.dataset.spot);
@@ -899,6 +938,7 @@ function input(){
  });
  document.addEventListener('keydown',e=>{
    if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||external||portrait)return;
+   if(ui.tasks&&e.code==='Escape'){action('tasks');return}
    if(e.target.id==='aiName'){
      if(!e.isComposing&&['Enter','Escape'].includes(e.code))e.target.blur();
      return;
@@ -1044,7 +1084,7 @@ async function start(){
    offline(Math.max(0,(Date.now()-raw.at)/1000));
  }
  rebuild();
- if(!s.legacy&&!ui.panel&&R.stats(s).tf&&(s.company.project||s.company.archive.length))open('company');
+ if(P.freshDemo&&!s.legacy&&!ui.panel&&R.stats(s).tf)open('company');
  save(false);last=performance.now();view.loop(loop);
 }
 start().catch(e=>{
