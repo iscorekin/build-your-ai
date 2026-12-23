@@ -21,7 +21,7 @@
 #panel.company article{padding:0;scrollbar-width:thin}
 #panel.company article>.ai-note,#panel.company article>button{margin:var(--gap)}
 .ai-pair{display:grid;grid-template-columns:46% 54%;min-height:min(50vh,410px)}
-.ai-monitor,.ai-control,.ai-jobs>div,.ai-share,.ai-flow,.ai-dialog,.ai-reviews{
+.ai-monitor,.ai-control,.ai-jobs>div,.ai-flow,.ai-dialog,.ai-reviews{
  display:flex;flex-direction:column;gap:var(--gap);min-width:0;justify-content:center
 }
 .ai-control,.ai-monitor,.ai-jobs>div{padding:var(--edge)}
@@ -29,7 +29,7 @@
  background:radial-gradient(#ffffff0b 1px,transparent 1.5px) 0 0 / 11px 11px,var(--glass);
  color:white;justify-content:space-between
 }
-.ai-id,.ai-rate,.ai-legacy,.ai-record,.ai-buttons,.ai-score{
+.ai-id,.ai-legacy,.ai-record,.ai-buttons,.ai-score{
  display:flex;align-items:center;gap:calc(var(--gap)*.74)
 }
 .ai-buttons{align-items:stretch}
@@ -68,7 +68,7 @@
 #panel.company .ai-dial:nth-child(n+2) .ai-filled::before{background:var(--dial)}
 .ai-bar{height:1.04em;width:100%;border:2px solid #152639;border-radius:2em;overflow:hidden;background:#213f54}
 .ai-bar i{height:100%;background:#3bdab6;box-shadow:inset 0 3px #fff5;transition:width .2s linear}
-.ai-rate,.ai-legacy,.ai-record{justify-content:space-between}
+.ai-legacy,.ai-record{justify-content:space-between}
 .ai-score{color:#ffdb71;font-size:1.16em}
 .ai-score strong{font-size:2em;letter-spacing:-.06em}
 .ai-score small{font-size:.56em}
@@ -78,11 +78,8 @@
 .ai-reviews b{color:var(--sea);margin-right:.22em}
 .ai-reviews>div+div b{color:#ffb885}
 .ai-score strong{line-height:1.06}
-#panel.company .ai-upgrade{justify-content:space-between;flex-wrap:wrap}
-.ai-upgrade b{color:#075443;font-size:1.07em}
 .ai-flow .ai-note{font-size:.98em}
 .ai-flow>.ai-note{margin-bottom:-.3em}
-.ai-flow .ai-rate .ai-good{font-weight:700}
 @keyframes ai-pop{from{opacity:0;translate:0 8px}}
 .ai-legacy,.ai-record{padding:var(--gap);border-bottom:1px solid #17304029}
 .ai-record .ai-id{flex:1}
@@ -138,7 +135,6 @@
  .ai-reviews{gap:5px}
  .ai-reviews>div{padding-left:.45em}
  .ai-flow .ai-note{font-size:.94em}
- #panel.company .ai-upgrade{gap:3px;font-size:.9em}
 }
 /* Project team: show the same face during selection, training and reviews. */
 #panel.company .ai-team{
@@ -171,17 +167,70 @@
 /* Keep the review next to the dials and compare both releases at one load. */
 .ai-feedback{border-left:4px solid #e68b35;padding-left:.65em;font-weight:500}
 .ai-feedback b{margin-right:.38em;color:#8d3b14;white-space:nowrap}
-.ai-compare{font-size:.93em;line-height:1.42;color:#bfdae9}
-.ai-compare>div{display:grid;grid-template-columns:1.7fr 1fr 1fr}
-.ai-compare>div>:not(:first-child){text-align:right}
-.ai-compare>div:first-child{color:#ffdc7c;border-bottom:1px solid #aacde650;padding-bottom:.16em;margin-bottom:.16em}
-.ai-compare .ai-better{color:var(--sea)}
-.ai-compare .ai-worse{color:#ffad7e}
-.ai-monitor:has(.ai-compare){gap:calc(var(--gap)*.72)}
 @media(max-height:425px),(max-width:655px){
- .ai-monitor:has(.ai-compare) .ai-dialog{gap:.34em}
- .ai-monitor:has(.ai-compare) :is(.ai-ask,.ai-reply){padding:.38em .55em}
- .ai-compare{line-height:1.28}
- .ai-compare>div:first-child{margin-bottom:.08em;padding-bottom:.08em}
  .ai-control:has(.ai-feedback){gap:6px}
+}
+/* The active portfolio lives on the monitor. A single next step sits beside it. */
+.ai-spacer{flex:1}
+#panel.company .ai-nav{color:#f3ffff;background:#ffffff16;border:1px solid #ffffff4a}
+.ai-total,.ai-mascot,.ai-sales,.ai-tools{display:flex;align-items:center;gap:.75em}
+.ai-total,.ai-tools{justify-content:space-between}
+.ai-total strong,.ai-sales strong{font-size:1.65em;letter-spacing:-.04em;white-space:nowrap}
+.ai-total strong{color:var(--sea)}
+.ai-home .ai-monitor{justify-content:flex-start}
+.ai-home .ai-title{font-size:1.5em}
+#panel.company .ai-home .ai-link{align-self:flex-start;min-height:33px}
+#panel.company .ai-home .ai-monitor>.ai-link{margin-top:auto;font-size:.94em}
+#panel.company .ai-product{
+ color:#f8fbff;background:#28516c;border:1px solid #4d7f96;box-shadow:0 3px #081e31;
+ display:flex;gap:.6em;text-align:left;justify-content:flex-start;min-height:4.5em;padding:.62em
+}
+.ai-product>span{flex:1;min-width:0}
+.ai-product b{font-size:1.15em}
+.ai-product small{display:block;font-size:.88em;color:#c6e4f3;margin-top:.2em;font-weight:500}
+.ai-product strong{text-align:right;color:var(--sea);font-size:1.07em}
+.ai-product .ai-face{width:3em;height:3em}
+.ai-home .ai-tools{border-top:1px solid #172a4320;flex-wrap:wrap;gap:3px}
+.ai-launch .ai-sales strong{color:#007754}
+.ai-launch .ai-sales{border-bottom:1px solid #172a4320;padding-bottom:.7em}
+.ai-launch .ai-score{font-size:1.02em}
+.ai-launch .ai-mascot .ai-face{width:4em;height:4em;animation:ai-wake .6s ease-out}
+@keyframes ai-wake{0%{transform:scale(.45) rotate(-18deg)}50%{transform:scale(1.15) rotate(8deg)}}
+.ai-launch .ai-monitor{gap:.65em}
+.ai-launch .ai-mascot .ai-note{margin-top:.22em}
+.ai-brief{padding:var(--gap);background:#1a4358;color:#fff}
+.ai-brief .ai-note{color:#cde7ef;margin-top:4px}
+.ai-next{display:grid;gap:var(--gap)}
+.ai-next .ai-note b{color:#02735a;white-space:nowrap}
+.ai-launch .ai-flow{gap:.3em}
+.ai-launch .ai-bar{height:.82em}
+.ai-launch .ai-control>.ai-link{align-self:center}
+@media(max-height:450px),(max-width:655px){
+ .ai-launch .ai-control,.ai-launch .ai-monitor,.ai-launch .ai-next{gap:7px}
+ .ai-launch .ai-monitor,.ai-launch .ai-control{padding:10px 13px}
+ .ai-launch .ai-mascot .ai-face{height:3em;width:3em}
+ .ai-launch .ai-title{font-size:1.17em}
+ .ai-launch .ai-sales{padding-bottom:.38em}
+ .ai-launch .ai-sales strong{font-size:1.42em}
+ .ai-launch .ai-next .ai-note{font-size:.92em}
+ .ai-launch .ai-flow .ai-note{font-size:.94em}
+}
+@media(max-height:345px),(max-width:655px){
+ .ai-launch .ai-control,.ai-launch .ai-monitor,.ai-launch .ai-next{gap:5px;padding:8px 10px}
+ .ai-launch .ai-next{padding:0}
+ .ai-launch .ai-flow{gap:4px}
+ .ai-launch .ai-reviews{font-size:.97em}
+ .ai-home .ai-title{font-size:1.24em}
+ .ai-total strong{font-size:1.27em}
+}
+@media(max-height:450px),(max-width:655px){
+ .ai-brief{padding:6px 12px}
+ .ai-brief .ai-title{font-size:1.06em}
+ .ai-brief .ai-note{display:inline;margin-right:.35em}
+ .ai-jobs>div{padding:7px;gap:5px}
+}
+@media(max-height:345px),(max-width:655px){
+ .ai-jobs>div{padding:4px 6px;gap:3px}
+ .ai-jobs .ai-note{line-height:1.18}
+ #panel.company .ai-jobs .ai-link{min-height:27px}
 }

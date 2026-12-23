@@ -36,43 +36,7 @@ function trend(s){
  const market=T.market(s);
  return note(esc(market.name)+' · '+esc(T.topics[market.topic])+' <b>+40%</b> · '+time(market.left),'ai-market');
 }
-function comparison(s,p,old,v,tf){
- const q=T.compare(s,p,tf);
- if(!q)return '';
- const prev=T.preview(s,old,tf);
- function row(cls,label,before,after,format,lower){
-  const a=format(before),b=format(after);
-  const result=a===b?'':(after<before)===lower?'ai-better':'ai-worse';
-  return '<div class="'+cls+'"><span>'+label+'</span><span>'+a+'</span><b class="'+result+'">'+b+'</b></div>';
- }
- return '<div class="ai-compare"><div><span>'+fmt(q.demand)+' запросов/с</span><b>'+version(old)+'</b><b>'+version(p)+'</b></div>'+
-  row('ai-latency','Время ответа',prev.ms,v.ms,latency,true)+
-  row('ai-throughput','Ответов/с',q.before.served,q.after.served,fmt,false)+
-  row('ai-usage','Занято TF',q.before.tf,q.after.tf,n=>fmt(n,2),true)+'</div>';
-}
-function exchange(s,p,v,old,tf){
- const edit=p.stage==='draft'&&!p.contract;
- const first=s.company.tech<0&&p.stage==='draft'&&p.points.every(n=>n===2);
- const compare=old&&edit?comparison(s,p,old,v,tf):'';
- const prev=old&&!compare&&T.preview(s,old,tf);
- return product(p,edit?button('Изменить','aiConcept','','ai-link'):'')+
-   '<div class="ai-dialog"><div class="ai-ask">'+esc(v.prompt)+'</div>'+
-   (prev?note('Было за '+latency(prev.ms)+' · '+esc(prev.answer)):'')+
-   '<div class="ai-reply">'+esc(first?'Потому что больше.':v.answer)+'</div>'+
-   (compare?'':note(first?'До обучения. Добавь логики!':(p.stage!=='ready'?'Прогноз · ':'Ответ за ')+latency(v.ms)))+'</div>'+
-   (compare||(p.contract?note(esc(p.contract.task),'ai-market'):trend(s)));
-}
 const choice=(list,index,key)=>actions(...list.map((x,i)=>button(esc(x),key,i,i===index?'ai-on':'')));
-function concept(s,p,v){
- const locked=s.company.tech<0||p.version||p.contract;
- const rival=s.company.archive.find(a=>a.active&&a.line!==p.line&&a.topic===p.topic&&a.audience===p.audience);
- return split('<label for="aiName">Название продукта</label><input id="aiName" type="text" autocomplete="off" maxlength="24" value="'+esc(p.name)+'">'+
-  actions(...T.icons.map((name,i)=>button(face(i),'aiIcon',i,'ai-icon'+(p.icon===i?' ai-on':''),name)))+
-  '<div class="ai-ask">'+esc(v.prompt)+'</div>'+trend(s),
-  (locked?product(p)+note(p.version?'Обновление сохраняет аудиторию и заменяет старую версию.':'После первого выпуска сможешь выбирать тип ИИ, тему и аудиторию.'):
-    choice(T.types,p.type,'aiType')+choice(T.topics,p.topic,'aiTopic')+choice(T.audiences,p.audience,'aiAudience'))+
-   (rival?note('Делит спрос с «'+esc(rival.name)+'»','ai-warn'):v.insight?note(esc(v.insight),'ai-good'):'')+primary('К настройкам','aiProject'));
-}
 function allocation(p){
  return T.skills.map((skill,i)=>'<div class="ai-dial"><b>'+esc(skill)+'</b><div>'+
   [1,2,3,4].map(n=>button('', 'aiPoint', i*10+n, n<=p.points[i]?'ai-filled':'',skill+' '+n)).join('')+
@@ -85,22 +49,7 @@ function contract(p,v){
  return note(esc(c.client)+' · '+money(c.payout)+' за '+c.min+'/10'+(c.limit?' · '+time(p.due):' · без срока')+
   (warning?'<br>'+esc(warning):''),warning?'ai-warn':'ai-good');
 }
-function sharing(s,z){
- const c=s.company,a=z.company;
- if(c.tech<0)return note('Вся мощность ПК уходит на обучение.');
- return '<div class="ai-share">'+note('На разработку '+fmt(a.trainingTF,2)+' TF из '+fmt(a.tf,2))+
-  actions(...[25,50,75,100].map(x=>button(x+'%','aiShare',x,c.share===x?'ai-on':'')))+
-  note('Ответы пользователям · '+fmt(a.serving,2)+' TF · '+money(a.income)+'/с')+'</div>';
-}
 const power=(s,z)=>s.legacy&&z.tf&&s.legacyShare===2?button('Разделить мощность','aiLegacyShare',1):button('Включить компьютер','desk');
-function running(s,p,z,v){
- const a=z.company;
- const interrupted=!Number.isFinite(a.eta);
- return title('Обучение · '+Math.floor(100*(1-p.left/p.total))+'%')+
-  '<div class="ai-bar"><i style="width:'+100*(1-p.left/p.total)+'%"></i></div>'+
-  (interrupted?power(s,z):note('До проверки '+time(a.eta)))+
-  sharing(s,z)+contract(p,v)+(s.company.tech<0?'':actions(button('Магазин','shop'),button('К компьютеру','desk')));
-}
 function roster(s,p,z){
  const list=T.helpers(s,z.company.tf);
  const baseline=T.preview(s,{...p,helper:null},z.company.tf);
@@ -134,133 +83,143 @@ function teammate(s,p,z){
  return '<div class="ai-helper">'+face(h.icon)+'<div>'+summary+
   note(working?'Сервис на паузе · Очередь '+fmt(stream.queue,0):esc(h.effect))+'</div></div>';
 }
-function project(s,ui,z){
- const c=s.company,p=c.project,a=z.company;
- if(ui.aiTeam&&p.stage==='draft')return roster(s,p,z);
- const v=T.preview(s,p,a.tf);
- if(ui.aiConcept&&p.stage==='draft')return concept(s,p,v);
- const old=p.version&&c.archive.find(o=>o.line===p.line&&o.version===p.version-1);
- let controls;
- if(p.stage==='draft'){
-  const feedback=old?'<div class="ai-feedback"><b>'+critics[old.audience][(old.id+1)%3]+' · '+version(old)+'</b> '+esc(old.reviews[1])+'</div>':'';
-  controls=(feedback||title('Распредели 6 очков')+(c.count<2?note('Нажми на деление, чтобы перенести очки.') : ''))+
-   '<div class="ai-mix">'+allocation(p)+'</div>'+
-   (v.insight&&!old?note(esc(v.insight),'ai-good'):'')+contract(p,v)+
-   actions(a.tf?primary('Обучить · '+time(v.eta),'aiStart'):power(s,z));
- }else if(p.stage==='training')controls=running(s,p,z,v);
- else if(p.stage==='event'){
-  const e=T.event(s,a.tf);
-  controls=title(esc(e.title))+note(esc(e.description))+
-   e.options.map((o,i)=>button(esc(o.text),'aiEvent',o.key,i?'':'prime')).join('');
- }else{
-  controls=title('Проверка ответа')+contract(p,v)+
-   (v.defect?note(esc(v.defect)+' · −1 балл','ai-warn')+button('Исправить · +'+time(v.fixTime),'aiFix'):note('Дефектов нет','ai-good'))+
-   note(T.skills.map((name,i)=>esc(name)+' '+p.points[i]).join(' · '))+
-   primary(p.contract?'Сдать заказ':'Выпустить','aiRelease');
- }
- if(c.tech>=0&&p.stage!=='event'){
-  controls+=ui.aiCancel?actions(button('Продолжить','aiKeep'),button('Удалить проект','aiCancel','','danger')):
-   button('Отменить проект','aiConfirm','','ai-link');
- }
- return split(exchange(s,p,v,old,a.tf)+teammate(s,p,z),controls);
-}
-function load(stream){
- if(!stream)return '';
- const {demand,served,queue,income}=stream;
- if(stream.assisting)return title('В команде')+note('Сервис на паузе · Очередь '+fmt(queue,0),'ai-warn');
- const change=demand-served;
- const flow=Math.abs(change)<.05?'':change>0&&queue>=3000?' · лимит':
-   ' · '+(change>0?'+':'−')+fmt(Math.abs(change))+'/с';
- return '<div class="ai-flow">'+note('Новые запросы в секунду')+
-  title(fmt(Math.min(served,demand))+' из '+fmt(demand)+' обработано')+
-  '<div class="ai-bar"><i style="width:'+Math.min(100,100*served/(demand||1))+'%"></i></div>'+
-  '<div class="ai-rate">'+note('Очередь '+fmt(queue,0)+flow,change<0?'ai-good':queue>=1?'ai-warn':'')+note('+'+money(income)+'/с','ai-good')+'</div></div>';
-}
-function hardware(s,z){
- const gpu=Rules.parts.gpu4;
- const first=s.rigs[0];
- if(s.orders.some(o=>o.id===gpu.id))return button('Забрать «Вектор 4»','delivery');
- if(s.bag.includes(gpu.id))return button('Установить «Вектор 4»','desk');
- if(first.on&&first.parts.gpu==='gpu1'&&s.company.tech>=0){
-  const rig={...first,parts:{...first.parts,gpu:gpu.id}};
-  if(Rules.spec(rig).error)return button('В магазин','shop');
-  const next=Rules.stats({...s,rigs:[rig,...s.rigs.slice(1)]}).company;
-  // Compare fresh requests at the same demand, excluding temporary backlog work.
-  const count=list=>fmt(list.reduce((sum,k)=>sum+Math.min(k.served,k.demand),0));
-  const before=count(z.company.streams),after=count(next.streams);
-  const gain=before===after?'+'+fmt(next.tf-z.company.tf)+' TF':before+' → '+after+' отв/с';
-  if(before===after&&next.tf<=z.company.tf)return button('В магазин','shop');
-  return button('Купить Вектор 4 · '+money(gpu.price)+'<b>'+gain+'</b>','vector','','ai-upgrade');
- }
- return button('В магазин','shop');
-}
-function milestone(s){
- const c=s.company;
- if(c.tech<0)return note('Первый выпуск принесёт $50 и откроет заказы.');
- if(c.tech===0)return note('Обнови ИИ, чтобы открыть более мощные видеокарты.');
- if(c.tech===1)return note('Обучай ИИ на двух ПК без остановки сервиса, чтобы открыть новые процессоры.');
- return note('Два ПК в деле!')+(s.room===0?note('Лофт · '+money(Rules.rooms[1].price)):'');
-}
 const critics=[['Маша','Лёша','Соня'],['Макс','Даша','Сэм'],['Лев','Ника','Ян']];
+const own=c=>c.archive.filter(p=>!p.contract);
+const live=c=>own(c).filter(p=>p.active);
+const unlocked=c=>own(c).length>=2;
+const rate=p=>T.rates[p.audience];
+const earnings=q=>money(q.income)+'/с';
+const name=p=>esc(p.name)+' '+version(p);
+const chip=(p,text)=>'<div class="ai-mascot">'+face(p.icon)+'<div>'+title(text)+note(term(p))+'</div></div>';
+function sales(p,q){
+ const flow=q.demand-q.served;
+ const message=q.assisting?'Помогает в разработке. Запросы ждут.':
+  'ПК отвечает на '+fmt(Math.min(q.served,q.demand))+' из '+fmt(q.demand)+' запросов/с'+(flow>.05?'. Остальные ждут.':'');
+ return '<div class="ai-sales"><strong>'+earnings(q)+'</strong>'+note(esc(T.audiences[p.audience])+' платят $'+fmt(rate(p),3)+' за каждый ответ.')+'</div>'+
+  '<div class="ai-flow">'+note(message)+
+  '<div class="ai-bar"><i style="width:'+Math.min(100,100*q.served/(q.demand||1))+'%"></i></div>'+
+  note('В очереди '+fmt(q.queue,0)+(flow<-.05?' · −'+fmt(-flow)+'/с':flow>.05&&q.queue<3000?' · +'+fmt(flow)+'/с':''),flow<-.05?'ai-good':q.queue?'ai-warn':'')+'</div>';
+}
+function upgrade(s,z){
+ const gpu=Rules.parts.gpu4,first=s.rigs[0];
+ if(s.orders.some(o=>o.id===gpu.id))return primary('Забрать «Вектор 4»','delivery');
+ if(s.bag.includes(gpu.id)&&first.parts.gpu==='gpu1')return primary('Установить «Вектор 4»','desk');
+ if(!first.on||first.parts.gpu!=='gpu1'||s.company.tech<0)return '';
+ const rig={...first,parts:{...first.parts,gpu:gpu.id}};
+ if(Rules.spec(rig).error)return '';
+ const next=Rules.stats({...s,rigs:[rig,...s.rigs.slice(1)]}).company;
+ const count=list=>fmt(list.reduce((sum,k)=>sum+Math.min(k.served,k.demand),0));
+ const before=count(z.company.streams),after=count(next.streams);
+ if(before===after&&next.tf<=z.company.tf)return '';
+ const gain=before===after?'+'+fmt(next.tf-z.company.tf)+' TF':before+' → '+after+' отв/с';
+ return '<div class="ai-next">'+note('Видеокарта Вектор 4 · <b>'+gain+'</b>. Забери у ворот и замени карту в ПК.')+
+   primary('Ускорить ПК за '+money(gpu.price),'vector')+'</div>';
+}
+function goal(s,z,p,home=false){
+ const c=s.company;
+ if(c.project){
+  const job=c.project;
+  const stage=job.stage==='training'?'Обучение · '+time(z.company.eta):job.stage==='ready'?'Проверить ответ':'Продолжить проект';
+  return note((job.contract?'Заказ клиента · ':'В разработке · ')+name(job))+primary(stage,'aiProject');
+ }
+ if(!p)return primary('Создать свой ИИ','aiNew');
+ const update='Обновить до 1.'+(p.version+1);
+ if(home&&s.orders.length)return primary('Забрать заказ у ворот','delivery')+button(update,'aiUpdate',p.id);
+ const unfinished=s.rigs.findIndex(r=>r.type==='pc'&&!r.on&&(!r.started||Rules.spec(r).error));
+ if(home&&unfinished>=0)return primary('Открыть ПК №'+(unfinished+1),'select',unfinished)+button(update,'aiUpdate',p.id);
+ const single=!unlocked(c),power=single&&upgrade(s,z);
+ if(power)return power+actions(button(update,'aiUpdate',p.id),button('Новый ИИ','aiNew'));
+ if(single&&(!home||s.rigs.length<2))return note('Проверь отзыв и выпусти улучшенную версию. Пользователи останутся с тобой.')+
+  primary(update,'aiUpdate',p.id)+button('Создать другой ИИ','aiNew','','ai-link');
+ const alternatives=actions(button(update,'aiUpdate',p.id),button('Новый ИИ','aiNew'));
+ if(s.room===0&&c.tech===2&&s.cash>=Rules.rooms[1].price)return primary('Переехать в лофт за '+money(Rules.rooms[1].price),'movePanel')+alternatives;
+ if(s.rigs.length===1&&!s.orders.length&&live(c).length>=2){
+  const price=Rules.pcRecipe(s).reduce((n,id)=>n+Rules.parts[id].price,0);
+  return note('Собери второй ПК. У твоих ИИ останется больше мощности во время обучения.')+
+   (price&&!s.cart.length?primary('Заказать второй ПК за '+money(price),'buyPC'):primary('Собрать второй ПК','addRig'))+alternatives;
+ }
+ const hint=s.rigs.length<2?'Запусти ещё один ИИ. Первый продолжит работать и зарабатывать.':
+   c.tech<2?'Начни обучение на двух ПК и оставь мощность на ответы. Это откроет лофт.':
+   s.room===0?'Цель — лофт за $25 000. Не хватает '+money(Math.max(0,Rules.rooms[1].price-s.cash)):'В лофте есть место для новых машин.';
+ return (home?note(hint):'')+
+  primary('Создать ещё ИИ','aiNew')+button(update,'aiUpdate',p.id);
+}
 function report(s,ui,z,p){
- const stream=z.company.streams.find(k=>k.id===p.id);
- const latest=!p.contract&&p===s.company.archive.find(x=>!x.contract&&x.line===p.line);
- const again=!s.company.project;
- const record=p.version?Math.max(...s.company.archive.filter(a=>a.line===p.line).map(a=>a.score)):0;
- const prize=p.payout?'+'+money(p.payout):'';
+ const c=s.company,q=z.company.streams.find(k=>k.id===p.id);
+ const latest=!p.contract&&p===own(c).find(x=>x.line===p.line);
+ const record=p.version?Math.max(...own(c).filter(a=>a.line===p.line).map(a=>a.score)):0;
+ const heading=p.contract?'Заказ · '+esc(p.contract.client):q?'Твой ИИ «'+esc(p.name)+'» '+(q.assisting?'в команде':q.served?'работает!':'на паузе'):name(p);
  const reviews='<div class="ai-score"><strong>'+fmt(p.score)+'<small>/10</small></strong>'+
-   (p.contract?(prize?'Заказ принят':'Заказ не принят'):record?'Рекорд '+record+'/10':'Отзывы')+' '+prize+'</div>'+
-   '<div class="ai-reviews">'+p.reviews.map((str,i)=>{
-     const name=critics[p.audience][(p.id+i)%3];
-     return '<div><b>'+name+'</b> '+esc(str)+'</div>';
-   }).join('')+'</div>';
- return split(product(p)+reviews+note(esc(p.insight),'ai-market')+teammate(s,p,z),
-  (stream?load(stream):title(p.contract?esc(p.contract.client):'В архиве'))+
-  (p.contract&&!prize?note(p.contract.limit&&!p.due?'Срок истёк':'Нужно '+p.contract.min+'/10','ai-warn'):'')+
-  (stream?hardware(s,z):trend(s))+
-  (again?actions(latest?primary('Обновить до 1.'+(p.version+1),'aiUpdate',p.id):'',button('Новый ИИ','aiNew','',latest?'':'prime'),button('Заказы','aiTab',2)):
-   primary('К проекту','aiProject'))+
-  (ui.aiReport?button('К списку','aiTab',1,'ai-link'):milestone(s)));
+  (record?'Рекорд '+record+'/10':'Отзывы')+'</div><div class="ai-reviews">'+p.reviews.map((str,i)=>
+   '<div><b>'+critics[p.audience][(p.id+i)%3]+'</b> '+esc(str)+'</div>').join('')+'</div>';
+ const bonus=!p.contract&&p.payout?note('+'+money(p.payout)+' за первый выпуск','ai-market'):'';
+ const left=chip(p,heading)+bonus+reviews+(bonus?'':note(esc(p.insight),'ai-market'))+teammate(s,p,z);
+ let right;
+ if(p.contract){
+  right=title(p.payout?'Заказ принят':'Заказ не принят')+(p.payout?
+    note('Разовая выплата +'+money(p.payout),'ai-good'):note(p.contract.limit&&!p.due?'Срок истёк':'Нужно '+p.contract.min+'/10','ai-warn'))+
+   note('ИИ остался у клиента. Постоянного дохода нет.')+primary('Мои ИИ','aiTab',1);
+ }else if(q)right=sales(p,q)+goal(s,z,p);
+ else right=title('В архиве')+note('Эта версия больше не отвечает пользователям.')+
+  (latest&&!c.project?primary('Выпустить обновление','aiUpdate',p.id):primary('Мои ИИ','aiTab',1));
+ return '<div class="ai-launch">'+split(left,right)+'</div>';
 }
 function mail(s,z){
  const c=s.company;
- if(c.tech<0)return note('Выпусти первый ИИ, чтобы получить заказы.')+primary('К проекту','aiProject');
- return '<div class="ai-jobs">'+c.board.map(o=>{
+ const offers=c.board.map(o=>{
    const q=T.quote(s,o,z.company.tf);
    return '<div>'+title(esc(o.client))+note(esc(o.task))+note(term(o))+
     note('Нужно '+o.min+'/10 · '+(o.limit?time(o.limit):'без срока'))+
     note('Прогноз · '+time(q.eta)+(q.warning?'<br>'+esc(q.warning):''),q.warning?'ai-warn':'ai-good')+
-    (c.project?button('К проекту','aiProject'):primary('Взять за '+money(o.payout),'aiSign',o.id))+
+    (c.project?button('К проекту','aiProject'):button('Взять за '+money(o.payout),'aiSign',o.id))+
     (c.project?.contract?.id===o.id?note('В работе'):c.refresh>0?note('Замена через '+time(c.refresh)):button('Заменить','aiReroll',o.id,'ai-link'))+'</div>';
- }).join('')+'</div>'+note('Клиент забирает ИИ. Штрафа нет. '+(c.project?'Сначала заверши свой проект.':'Срок идёт с момента подписания.'));
+ }).join('');
+ const history=c.archive.filter(o=>o.contract);
+ return '<div class="ai-brief">'+title('Заказы клиентов')+note('Создаёшь ИИ для клиента. Один платёж за сдачу. Сам ИИ останется у клиента.')+
+  note(c.project?'Сначала заверши свой проект.':'Срок идёт с момента подписания. Штрафа нет.')+'</div><div class="ai-jobs">'+offers+'</div>'+
+  (history.length?'<details class="ai-history"><summary>Сданные заказы</summary>'+history.map(p=>'<div class="ai-record">'+
+   esc(p.contract.client)+' · '+esc(p.contract.task)+' · '+money(p.payout)+button('Отчёт','aiReport',p.id)+'</div>').join('')+'</details>':'');
 }
-function services(s,ui,z){
+function archive(s,ui,z){
  const c=s.company;
  return (s.legacy?'<div class="ai-legacy">'+button('Старая кампания','legacy')+note(fmt(z.legacyTF)+' TF')+
   actions(...[0,1,2].map(i=>button(i*50+'%','aiLegacyShare',i,i===s.legacyShare?'ai-on':'')))+'</div>':'')+
   (s.legacy&&s.grades.length?'<details class="ai-history"><summary>Классические модели · '+s.grades.length+'</summary>'+
    s.grades.map((grade,i)=>note('G'+i+' · '+esc(Rules.career.profile(s,i).name)+' · '+grade+(s.stars.includes(i)?' ★':''))).join('')+'</details>':'')+
-  '<div class="ai-legacy"><div>'+milestone(s)+'</div>'+(c.tech>=0?button('Добавить ПК','addRig','','prime'):'')+'</div>'+
-  '<div class="ai-legacy">'+title('Архив · '+c.archive.length)+actions(hardware(s,z),button('Мои ПК','rig'))+'</div>'+
-  (!c.archive.length?note('Здесь будут твои выпуски и отзывы о них.'):'')+
-  c.archive.map(p=>{
-   const stream=z.company.streams.find(k=>k.id===p.id);
-   return '<div class="ai-record">'+product(p)+
-   (stream?.assisting?note('В команде · Очередь '+fmt(stream.queue,0),'ai-warn'):stream?note(fmt(stream.tf,2)+' TF · '+fmt(stream.served)+' отв/с · '+money(stream.income)+'/с','ai-good'):note(p.contract?money(p.payout):'Снят'))+
-   actions(button(fmt(p.score)+'/10 · Отчёт','aiReport',p.id),stream?
-    ui.aiStop===p.id?button('Да, снять','aiClose',p.id,'danger'):button('Снять','aiStop',p.id,'ai-link'):'')+'</div>';
-  }).join('');
+  '<div class="ai-legacy">'+title('История версий')+button('Мои ИИ','aiTab',1)+'</div>'+
+  own(c).map(p=>'<div class="ai-record">'+product(p)+note(p.active?'Работает':'Снят')+
+   actions(button(fmt(p.score)+'/10 · Отчёт','aiReport',p.id),p.active?
+    ui.aiStop===p.id?button('Да, снять','aiClose',p.id,'danger'):button('Снять','aiStop',p.id,'ai-link'):'')+'</div>').join('');
 }
-function open(s,ui){
- ui.tab=0;
+function home(s,ui,z){
+ const c=s.company,items=live(c),streams=new Map(z.company.streams.map(q=>[q.id,q]));
+ const products=items.map(p=>{
+  const q=streams.get(p.id);
+  return button(face(p.icon)+'<span><b>'+name(p)+'</b><small>'+esc(T.audiences[p.audience])+' · '+esc(T.topics[p.topic])+'</small></span>'+
+    '<strong>'+ (q.assisting?'В команде':earnings(q))+'<small>Отчёт ›</small></strong>','aiReport',p.id,'ai-product');
+ }).join('');
+ const sum=title('Мои ИИ')+'<div class="ai-total">'+note('Доход от ответов')+'<strong>'+earnings(z.company)+'</strong></div>';
+ const portfolio=sum+(products||note('Здесь появятся твои работающие ИИ.'))+button('История версий','aiTab',3,'ai-link');
+ const head=items[0],q=head&&streams.get(head.id),first=s.rigs[0];
+ const upgraded=!c.project&&first.parts.gpu==='gpu4'&&first.on&&items.length===1&&own(c).length===1;
+ const status=upgraded?title('Вектор 4 работает!')+note(q.queue?'В очереди '+fmt(q.queue,0)+' · '+fmt(q.served)+' ответов/с':'Все запросы обработаны. Очереди нет.','ai-good'):
+   title(c.project?'Текущий проект':'Следующий шаг');
+ const controls=status+goal(s,z,head,true)+
+   '<div class="ai-tools">'+button('Мои ПК','rig','','ai-link')+(c.tech>=0&&unlocked(c)&&items.length<2?button('Добавить ПК','addRig','','ai-link'):'')+
+    (s.legacy?button('Старая кампания','legacy','','ai-link'):'')+'</div>';
+ return '<div class="ai-home">'+split(portfolio,controls)+'</div>';
+}
+function open(s,ui,tab){
+ ui.tab=tab??(s.company.project?0:1);
  ui.aiReport=ui.aiStop=null;
- ui.aiConcept=ui.aiCancel=ui.aiTeam=false;
+ ui.aiManual=ui.aiConcept=ui.aiCancel=ui.aiTeam=false;
+ if(!ui.tab&&s.company.project)window.TycoonProject?.open?.(s,ui);
 }
 function action(s,ui,key,arg,z){
  const p=s.company.project;
  let reset=true;
  switch(key){
-  case 'aiTab':open(s,ui);ui.tab=arg;break;
+  case 'aiTab':open(s,ui,arg);break;
   case 'aiProject':open(s,ui);break;
   case 'aiTeam':ui.aiTeam=true;break;
   case 'aiConcept':ui.aiConcept=true;break;
@@ -285,11 +244,13 @@ function action(s,ui,key,arg,z){
   case 'aiName':case 'aiIcon':case 'aiType':case 'aiTopic':case 'aiAudience':
    return Rules.act(s,'aiEdit',{[key.slice(2).toLowerCase()]:arg});
   default:{
+   if(key.startsWith('aiWizard'))return TycoonProject.action(s,ui,key,arg,z);
    const err=Rules.act(s,key,arg);
    if(err)return err;
    if(['aiNew','aiSign','aiUpdate','aiCancel','aiRelease','aiStart','aiFix','aiEvent','aiHelper'].includes(key)){
     open(s,ui);
-    ui.aiConcept=key==='aiNew';
+    if(key==='aiRelease')ui.aiReport=s.company.archive[0].id;
+    if(key==='aiNew'){TycoonProject.suggest(s);ui.aiConcept=true}
    }else reset=false;
   }
  }
@@ -297,14 +258,16 @@ function action(s,ui,key,arg,z){
 }
 function render(s,ui,z){
  const c=s.company,p=c.project,focus=c.archive.find(x=>x.id===ui.aiReport);
- const body=focus?report(s,ui,z,focus):ui.tab===2?mail(s,z):ui.tab===1?services(s,ui,z):
-  p?project(s,ui,z):c.archive.length?report(s,ui,z,c.archive[0]):
-   trend(s)+primary('Новый ИИ','aiNew');
- const tabs=c.tech<0&&!s.legacy?[]:[p?'Проект':'Итоги','Сервисы','Заказы'];
- return '<header><h2 id="title">AI Tycoon</h2>'+
-  tabs.map((name,i)=>button(name,'aiTab',i,ui.tab===i?'ai-nav ai-current':'ai-nav')).join('')+
-  '<small>'+money(s.cash)+'</small>'+button(icon('shop'),'shop','','ai-store','Магазин')+
-  button(icon('close'),'close','','close','В зал')+'</header><article>'+body+'</article>';
+ const first=!s.legacy&&c.tech<0;
+ const jobs=unlocked(c)||p?.contract||s.legacy&&s.gen>=0;
+ const atHome=!focus&&!first&&ui.tab===1;
+ const body=focus?report(s,ui,z,focus):ui.tab===2&&jobs?mail(s,z):ui.tab===3?archive(s,ui,z):
+  p&&ui.tab===0?TycoonProject.render(s,ui,z):home(s,ui,z);
+ const nav=first?'':(!atHome?button('Мои ИИ','aiTab',1,'ai-nav'):'')+
+   (atHome&&jobs?button('Заказы клиентов','aiTab',2,'ai-nav'):'');
+ return '<header><h2 id="title">AI Tycoon</h2>'+nav+
+  (first?'<span class="ai-spacer"></span>':'<small>'+money(s.cash)+'</small>'+button(icon('shop'),'shop','','ai-store','Магазин'))+
+  button(icon('close'),'close','','close','В гараж')+'</header><article>'+body+'</article>';
 }
-window.TycoonUI={render,action,open};
+window.TycoonUI={render,action,open,button,primary,note,actions,split,title,version,latency,term,face,product,trend,esc,choice,allocation,contract,power,roster,teammate};
 })();

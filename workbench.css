@@ -1,0 +1,87 @@
+/* Project workbench. The left display belongs to the bot. Changing its
+   behavior on the right immediately changes the reply in the same bubble. */
+.wb .ai-pair{grid-template-columns:minmax(0,46fr) minmax(0,54fr)}
+.wb .ai-monitor{justify-content:center}
+.wb .ai-control{gap:clamp(8px,1.7vh,16px)}
+.wb-owner{display:flex;align-items:center;gap:.6em}
+.wb-owner>div{min-width:0;flex:1}
+.wb-owner span,.wb-owner b,.wb-talk b,.wb-plan small{display:block}
+.wb-owner span{font-size:.91em;color:#ffdb79}
+.wb-owner b{font-size:1.32em;line-height:1.14;margin-top:.12em;letter-spacing:-.02em}
+.wb-owner .ai-face{width:3.6em;height:3.6em}
+.wb-first .wb-owner .ai-face{width:4.4em;height:4.4em}
+.wb-first .wb-owner b{font-size:1.6em}
+.wb .ai-monitor .ai-link{flex:none}
+.wb .wb-talk .ai-ask,.wb .wb-talk .ai-reply{font-weight:530}
+.wb-talk b{font-size:.86em;margin-bottom:.3em;font-weight:690}
+.wb-talk .ai-ask b{color:#c6e8ff}
+.wb-talk .ai-reply b{color:#006b5b}
+.wb-talk .wb-raw{background:#ffdfc2;color:#5d2e22}
+.wb-talk .wb-raw b{color:#8d4125}
+.wb-first .wb-talk{font-size:1.14em;gap:.92em}
+.wb-first .ai-title{font-size:1.45em}
+.wb-first .ai-title+.ai-note{margin-top:-.2em;margin-bottom:.24em;font-size:1em}
+#panel.company .wb-plan{
+ display:flex;gap:.75em;text-align:left;padding:.9em;font-size:1em;
+ border-color:#aabbb4;background:#fffdf6;box-shadow:0 2px #96aaa4
+}
+#panel.company .wb-selected{border-color:#0a7662;background:#c6faeb;box-shadow:0 2px #075443}
+.wb-plan span:nth-child(2){flex:1}
+.wb-plan small{font-weight:480;color:#415260;font-size:.88em;margin-top:.28em;line-height:1.15}
+.wb-plan strong{font-size:.9em;white-space:nowrap;color:#19645a}
+.wb-radio{border:2px solid #769287;border-radius:50%;height:1.2em;width:1.2em;background:#fff}
+.wb-selected .wb-radio{border-color:#06755f;background:#06755f;box-shadow:inset 0 0 0 .19em #fff}
+.wb-choose{display:grid;place-items:center;color:#6a655e;min-height:44px}
+#panel.company .wb .prime{font-size:1.04em}
+.wb-modes{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.wb-delta{font-weight:500;color:var(--sea);line-height:1.35;font-size:.9em}
+.wb-design{display:grid;gap:calc(var(--gap)*.72)}
+.wb-design>.ai-note{color:var(--ink);font-weight:660}
+.wb-design>.ai-buttons+.ai-note{margin-top:.42em}
+#panel.company .wb .wb-cancel{color:#824936}
+@media(max-height:560px),(max-width:780px){
+ .wb .ai-control,.wb .ai-monitor{gap:9px}
+ #panel.company .wb .ai-link{min-height:30px;padding:3px 0}
+ .wb-owner .ai-face{width:2.6em;height:2.6em}
+ .wb-owner b{font-size:1.12em}
+ .wb-first .wb-owner .ai-face{width:3.5em;height:3.5em}
+ .wb-first .ai-title{font-size:1.3em}
+ .wb-first .wb-talk{font-size:1.02em}
+ .wb-choose{min-height:38px}
+ #panel.company .wb-plan{padding:.7em}
+ .wb-project .wb-talk{gap:.34em}
+ .wb-project .wb-talk :is(.ai-ask,.ai-reply){padding:.46em .72em}
+ .wb-project .wb-talk b{margin-bottom:.13em}
+}
+@media(max-height:355px),(max-width:655px){
+ .wb .ai-control,.wb .ai-monitor{gap:6px;padding:9px}
+ .wb-owner{gap:.4em}
+ .wb-owner b{line-height:1.08}
+ .wb-first .wb-owner b{font-size:1.26em}
+ .wb-first .ai-title{font-size:1.18em}
+ .wb-first .wb-talk{font-size:1em;gap:.52em}
+ #panel.company .wb-plan{gap:5px;padding:6px;font-size:.97em}
+ .wb-choose{min-height:35px}
+ .wb-project .wb-talk :is(.ai-ask,.ai-reply){padding:.35em .55em;max-width:100%}
+ .wb-project .wb-talk b{display:inline;margin-right:.45em}
+ .wb-project .wb-owner .ai-face{width:2.4em;height:2.4em}
+ .wb .ai-feedback{font-size:.94em;line-height:1.18}
+ .wb .wb-design{gap:5px}
+ .wb-design>.ai-buttons+.ai-note{margin:0}
+ .wb-modes{gap:6px}
+ #panel.company .wb .ai-link{min-height:27px}
+ #panel.company .wb-design .ai-buttons button{font-size:.88em;padding:3px;min-height:33px}
+ #panel.company .wb .ai-dial button{min-height:31px}
+}
+@media(max-width:495px){
+ .wb .ai-pair{grid-template-columns:100%}
+}
+.wb .wb-price{color:var(--sea);font-size:1em;font-weight:650}
+#panel.company .wb-design .ai-buttons:first-of-type button{overflow-wrap:normal}
+#panel.company .wb-design .ai-buttons button[data-do=aiAudience][data-arg="1"]{flex-grow:1.4}
+@media(max-height:355px),(max-width:655px){
+ #panel.company:has(.wb-first) h2{position:static;clip-path:none}
+ .wb-concept .ai-control,.wb-project .ai-control:has(.ai-mix){gap:5px}
+ .wb-design>.ai-buttons{gap:4px}
+ .wb-concept .ai-icon .ai-face{width:2.15em;height:2.15em}
+}

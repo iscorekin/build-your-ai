@@ -105,6 +105,8 @@ function guide(s,ui,z){
  if(s.fault==='lan'&&(s.selected!==s.faultRig||a!=='desk'||held&&held!=='plug2'))return goal('Нет сети','Проверь '+rigName(s.rigs[s.faultRig],s.faultRig),'repair',0,0,time(s.deadline),true);
  if(a==='hall'){
    if(!z.tf&&!R.reason(s,'connect'))return grid();
+   if(s.company&&!s.legacy&&!s.orders.length&&r.type==='pc'&&!r.on&&
+      (missingSlot(r)>=0||!r.started))return goal('Сборка ПК','Открой '+rigName(r,s.selected)+' для сборки','desk');
    if(!s.company&&m&&m.room>s.room)return goal('Переезд','Открой карту города','movePanel');
    return goal(R.rooms[s.room].name,'Выбери машину','rig',0,0,s.rigs.length+' / '+R.rooms[s.room].limit);
  }
@@ -134,6 +136,11 @@ function guide(s,ui,z){
  if(!s.fault&&cpuUpgrade&&!p.cooler)return swap('cpu');
  if(missing>=0&&!s.fault){
    const slot=W.order[missing],id=inBag(s,slot);
+   if(id&&s.company&&!s.legacy){
+     if(ui.shelfPages>1&&ui.shelf!==Math.floor(s.tray.indexOf(id)/W.shelfSize))
+       return assembly('Нажми «Детали» · найди '+verbs[missing],id);
+     if(!s.company.archive.length&&id==='gpu1')return assembly('Перетащи видеокарту, чтобы запустить ИИ',id);
+   }
    if(id)return assembly('Перетащи '+verbs[missing],id);
    if(pending(s,slot))return assembly('Забери '+verbs[missing],'delivery');
    return assembly('Купи '+verbs[missing],'shop');
@@ -173,7 +180,10 @@ function guide(s,ui,z){
    return goal('Подключение',held?portNames[i]:['Перетащи чёрный кабель','Перетащи вилку в розетку','Перетащи синий кабель','Перетащи конец в роутер','Перетащи шланг подачи','Перетащи второй шланг'][i],held?'port'+i:'plug'+i,connected,r.wires.length);
  }
  if(z.watts>z.cooling||s.temp>=45)return goal('Перегрев',s.door?'Усиль охлаждение':'Открой ворота','cooling',0,0,Math.round(s.temp)+'°',true);
- if(!r.on)return goal(rigName(r,s.selected),'Включи питание','power');
+ if(!r.on){
+   const swapped=s.company&&!s.legacy&&r.started&&p.gpu==='gpu4'&&s.bag.includes('gpu1');
+   return goal(rigName(r,s.selected),swapped?'Новая карта на месте. Снова включи ПК':'Включи питание','power');
+ }
  if(s.progress>=1)return goal('Модель готова','Проведи экзамен','terminal',1,1,'100%');
  if(s.orders.length)return goal('Доставка',s.orders.some(o=>!o.left)?'Забери заказ':'Заказ в пути','delivery',0,0,s.orders[0].left?time(s.orders[0].left):'');
  const best=s.bag.find(id=>{
@@ -182,12 +192,21 @@ function guide(s,ui,z){
      (part.slot!=='cpu'||id===cpuUpgrade);
  });
  if(best){
-   if(s.company&&R.parts[best].slot==='gpu')return goal('Улучшение','Замени видеокарту',best);
+   if(s.company&&R.parts[best].slot==='gpu')return goal('Улучшение',best==='gpu4'&&p.gpu==='gpu1'?'Перетащи Вектор 4 на старую видеокарту':'Замени видеокарту',best);
    return swap(R.parts[best].slot);
  }
  if(s.rigs.length>1&&!R.reason(s,'connect'))return grid();
  if(s.company&&(!s.legacy||s.company.project||s.company.archive.length)){
    const project=s.company.project;
+   if(!project&&!s.legacy){
+     const own=s.company.archive.filter(x=>!x.contract);
+     const text=!own.some(x=>x.active)?'На монитор · выпусти ИИ для дохода':
+       r.parts.gpu==='gpu1'&&s.cash>=R.parts.gpu4.price?'На монитор · купи Вектор 4':
+       own.length===1?'На монитор · обнови ИИ до 1.1':
+       own.filter(x=>x.active).length===1?'На монитор · запусти второй сервис':
+       s.rigs.length===1?'На монитор · собери второй ПК':'На монитор · начни разработку';
+     return goal('AI Tycoon',text,'terminal',0,0,money(z.income)+'/с');
+   }
    const text=project?.stage==='ready'?'Проверь ответ ИИ':project?.stage==='event'?'Прими решение':
      project?.stage==='training'?'Идёт разработка':project?'Настрой свой ИИ':
      s.company.archive.length?'Открой отчёт':'Создай первый ИИ';

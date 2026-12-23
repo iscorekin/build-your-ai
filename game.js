@@ -125,7 +125,6 @@ function showPanel(z,force=false){
 }
 function open(key,tab){
  const was=manual;
- if(key==='company')TycoonUI.open(s,ui);
  if(['company','computer','terminal','shop','exam','result'].includes(key)&&ui.area!=='office'){
    ui.panel='';ui.area='office';rebuild();
  }
@@ -136,6 +135,7 @@ function open(key,tab){
  manual=['pause','help','thanks','resetGame'].includes(key);
  if(was!==manual){P.playing(!manual&&!portrait);sound();last=performance.now()}
  ui.panel=key;ui.tab=tab||0;
+ if(key==='company')TycoonUI.open(s,ui,tab);
  ui.cancel=-1;
  if(key==='shop'&&tab===undefined){
    const slot=R.parts[recommend(s)]?.slot;
@@ -318,20 +318,17 @@ function agenda(z){
    const c=s.company,p=c.project;
    action='company';
    if(s.orders.length){text='К доставке · '+s.orders.length;action='delivery'}
-   else if(mark==='power'||mark.startsWith('remove-')||mark in R.parts){text=goal.text;action='desk'}
+   else if(mark==='desk'||mark==='power'||mark.startsWith('remove-')||mark in R.parts){text='Открыть ПК №'+(s.selected+1);action='desk'}
    else if(p?.stage==='training')text='Разработка · '+time(z.company.eta);
    else if(p?.stage==='event')text='Событие · выбрать решение';
    else if(p?.stage==='ready')text='Проверить ответ ИИ';
    else if(p)text=c.tech<0?'Создать первый ИИ':'Настроить проект';
    else if(c.tech===2&&!s.room&&s.cash>=R.rooms[1].price){text='Открыть лофт';action='movePanel'}
-   else if(c.tech===2)text='Новый проект · '+c.archive.length+' в архиве';
-   else if(s.rigs.length>1)text='Начать разработку на двух ПК';
-   else if(z.tf<4&&s.cash>=R.parts.gpu4.price){text='Вектор 4 · '+money(R.parts.gpu4.price);action='shop'}
-   else{
-     const price=R.pcRecipe(s).reduce((t,id)=>t+R.parts[id].price,0);
-     if(price&&s.cash>=price){text='Собрать второй ПК · '+money(price);action='addRig'}
-     else text='Отчёт · следующий выпуск';
-   }
+   else if(s.rigs.length>1&&c.tech<2)text='Начать разработку на двух ПК';
+   else if(z.tf<4&&c.archive.length===1)text='Ускорить ПК';
+   else if(c.archive.length===1)text='Обновить свой ИИ';
+   else if(s.rigs.length===1&&z.company.streams.length>=2)text='Собрать второй ПК';
+   else text='Мои ИИ';
  }else if(s.progress===1)text='Провести экзамен';
  else if(s.orders.length){text='К доставке · '+s.orders.length;action='delivery'}
  else if(R.career.pilotReady(s)&&s.deals.length<2){text='Задание проекта · +8%';action='mail'}
@@ -368,7 +365,7 @@ function paint(force=false){
  let status='';
  if(s.fault||goal.alert)status=goal.text+' '+goal.value;
  else if(ui.area==='delivery'&&s.orders.length)status=goal.text+' · '+(goal.value||'Осталось '+s.orders.length);
- else if(ui.area==='desk'&&!s.legacy&&(!s.company.archive.length||mark in R.parts||mark==='slot'||mark==='power'))status=goal.text;
+ else if(ui.area==='desk'&&!s.legacy&&(!s.company.archive.length||mark in R.parts||mark==='slot'||mark==='power'||mark==='terminal'))status=goal.text;
  else if(ui.area==='desk'&&!ui.held&&(visualTarget()==='hall'||mark==='shop'||mark.startsWith('remove-')))status=goal.text;
  else if(ui.area==='grid')status='Электрощит · '+rigName(s.rigs[s.selected],s.selected);
  else if(ui.area==='cooling')status='Охлаждение · '+fmt(z.watts/1000,2)+' / '+fmt(z.cooling/1000,2)+' кВт';
@@ -476,6 +473,12 @@ function action(key,arg,t){
    return;
  }
  if(key==='legacy'&&s.legacy){open('terminal');return}
+ if(key==='buyPC'){
+   if(s.cart.length){open('shop',2);return}
+   const error=R.reason({...s,cart:R.pcRecipe(s)},'checkout')||R.act(s,'cartPC');
+   if(error){toast(error);play('error');return}
+   action('checkout');return;
+ }
  if(key==='vector'){
    if(!R.reason(s,'buy','gpu4'))R.act(s,'select',0);
    action('buy','gpu4');return;
@@ -542,6 +545,7 @@ function action(key,arg,t){
    ui.held=null;
    const total=Object.keys(r.parts).length;
    const step=R.parts[arg];
+   if(arg==='gpu4'&&!s.legacy&&s.company.archive.length===1)ui.upgraded=r;
    if(t)burst(t.x,t.y);
    if(step.tf&&step.tf>1){
      play('upgrade');floater(fmt(R.spec(r).tf||step.tf)+' TF',innerWidth/2,innerHeight*.5);
@@ -611,7 +615,10 @@ function action(key,arg,t){
  if(key==='fit'||key==='wire'||key==='power')P.event(key,{part:arg,rig:s.selected});
  save();rebuild();
  if(key==='fit')view.clickIn(R.parts[arg].slot);
- if(key==='power'&&!s.legacy&&r.on&&z.tf&&!s.company.archive.length&&s.company.project?.stage==='draft'){
+ const firstBoot=!s.company.archive.length&&s.company.project?.stage==='draft';
+ const upgraded=!s.company.project&&ui.upgraded===r&&r.parts.gpu==='gpu4';
+ if(key==='power'&&r.on&&ui.upgraded===r)ui.upgraded=null;
+ if(key==='power'&&!s.legacy&&r.on&&z.tf&&(firstBoot||upgraded)){
    // Leave the boot feedback on the physical PC before the first brief opens.
    setTimeout(()=>{
      if(ui.area==='desk'&&!ui.panel&&!pressing&&!external&&!portrait&&r.on&&s.rigs.includes(r))open('company');

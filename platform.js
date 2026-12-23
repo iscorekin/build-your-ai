@@ -164,6 +164,7 @@
     const adapter = window.SiliconHost;
     const query = new URLSearchParams(window.location.search);
     if (!adapter && query.get('demo') === '1') localKey = KEY + ':demo';
+    if (!adapter && query.get('demo') === '2') localKey = KEY + ':demo2';
     // Some hosts own both persistence and language selection, including guests.
     const exclusive = adapter?.exclusive === true;
     if (exclusive) localKey = null;

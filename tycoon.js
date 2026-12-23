@@ -7,16 +7,17 @@ const clean=v=>typeof v==='string'?Array.from(v.replace(/[<>\u0000-\u001f\u007f-
 const validPoints=a=>Array.isArray(a)&&a.length===3&&a.every(n=>int(n,4))&&a[0]+a[1]+a[2]===6;
 const example=p=>D.examples[p.type*3+p.topic];
 const shares=[25,50,75,100];
+const rates=[.08,.115,.14];
 const seconds=(work,tf)=>work?(tf?work/tf:Infinity):0;
 const recent=(c,p)=>c.archive.find(a=>!a.contract&&a.line===p.line);
 function market(s){
  const phase=Math.floor(s.company.clock/120),topic=phase%2;
  return {topic,name:D.trends[topic],left:120*(phase+1)-s.company.clock};
 }
-function offer(id,slot,card){
+function offer(id,slot,card,terms=2){
  const topic=card%3,type=Math.floor(card/3),audience=slot===0?topic:slot===1?2:1;
  return {id,slot,card,topic,type,audience,client:D.clients[slot][card],task:D.tasks[card],
-   min:[6,8,9][slot],limit:[0,65,32][slot],work:[14,34,84][slot],payout:[135,320,630][slot]};
+   terms,min:[6,terms===1?8:9,9][slot],limit:[0,65,32][slot],work:[14,34,84][slot],payout:[terms===1?135:75,320,630][slot]};
 }
 function replace(c,slot){
  c.seed=(Math.imul(c.seed,1664525)+1013904223)>>>0;
@@ -31,7 +32,7 @@ function draft(c,contract=null,prev=null){
  const {type,topic,audience}=contract||prev||{type:0,topic:0,audience:0};
  return {type,topic,audience,contract,name:prev?.name||D.examples[type*3+topic][0],icon:prev?.icon??0,
    line:prev?.line??c.count+1,version:prev?prev.version+1:0,points:prev?prev.points.slice():[2,2,2],
-   stage:'draft',helper:null,left:0,total:0,fixed:false,duplicates:false,choice:null,due:contract?.limit||0};
+   stage:'draft',styleChosen:false,helper:null,left:0,total:0,fixed:false,duplicates:false,choice:null,due:contract?.limit||0};
 }
 function create(s){
  const c={tech:s.gen>=0?0:-1,clock:0,share:50,seed:1973,board:[],history:[],serial:0,
@@ -181,7 +182,7 @@ function stats(s,tf,offline=false){
  for(const [i,q] of streams.entries()){
    q.tf=q.need*(ratio+(q.queue>0?catchup:0));
    q.served=q.tf*q.speed;
-   q.income=q.served*[.08,.115,.14][live[i].audience]*(offline?.05:1);
+   q.income=q.served*rates[live[i].audience]*(offline?.05:1);
    serving+=q.tf;
    income+=q.income;
    if(!paused&&q.served>q.demand+1e-7&&q.queue>0)boundary=Math.min(boundary,q.queue/(q.served-q.demand));
@@ -251,6 +252,7 @@ function edit(c,p,arg){
  if('points' in arg){
    if(!validPoints(arg.points))return 'Распредели шесть очков';
    next.points=arg.points.slice();
+   next.styleChosen=true;
  }
  const autoName=p.name===example(p)[0];
  Object.assign(p,next);
@@ -342,7 +344,7 @@ function act(s,key,arg,z){
 // Rebuild derived fields from authored data. A saved reward is historical
 // information only: the only credit to the wallet happens inside publish().
 function readOffer(b,slot){
- return int(b?.id)&&b.id&&b.slot===slot&&int(b.card,5)?offer(b.id,slot,b.card):null;
+ return int(b?.id)&&b.id&&b.slot===slot&&int(b.card,5)?offer(b.id,slot,b.card,b.terms===2?2:1):null;
 }
 function readProject(raw){
  if(!int(raw?.type,1)||!int(raw.topic,2)||!int(raw.audience,2)||!validPoints(raw.points)||
@@ -355,7 +357,7 @@ function readProject(raw){
  return {type:raw.type,topic:raw.topic,audience:raw.audience,contract,name:clean(raw.name)||example(raw)[0],
    icon:int(raw.icon,3)?raw.icon:0,line:raw.line,version:raw.version,points:raw.points.slice(),
    choice:['skip','clean','buy','viral','sponsor','rush','polish'].includes(raw.choice)?raw.choice:null,
-   helper:int(raw.helper)&&raw.helper||null,stage,left,total,fixed:!!raw.fixed,duplicates:!!raw.duplicates,due:limit(raw.due,contract?.limit||0)};
+   helper:int(raw.helper)&&raw.helper||null,styleChosen:!!raw.styleChosen,stage,left,total,fixed:!!raw.fixed,duplicates:!!raw.duplicates,due:limit(raw.due,contract?.limit||0)};
 }
 function restore(s,raw){
  const c=create(s);
@@ -396,7 +398,7 @@ function restore(s,raw){
  if(!c.project&&c.tech<0)c.project=draft(c);
  return c;
 }
-const api={...D,create,restore,helper,helpers,compare,preview,quote,market,event,stats,tick,act};
+const api={...D,rates,create,restore,helper,helpers,compare,preview,quote,market,event,stats,tick,act};
 if(typeof window!=='undefined')window.Tycoon=api;
 if(typeof module!=='undefined')module.exports=api;
 })();
