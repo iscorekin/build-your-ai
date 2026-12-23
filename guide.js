@@ -222,6 +222,7 @@ function guide(s,ui,z){
    if(!project&&!s.legacy){
      const own=s.company.archive.filter(x=>!x.contract);
      const text=!own.some(x=>x.active)?'На монитор · выпусти ИИ для дохода':
+       s.company.tech>=2&&!s.room?'На монитор · сделка за лофт':
        r.parts.gpu==='gpu1'&&s.cash>=R.parts.gpu4.price?'На монитор · купи Вектор 4':
        own.length===1?'На монитор · обнови ИИ до 1.1':
        own.filter(x=>x.active).length===1?'На монитор · запусти второй сервис':

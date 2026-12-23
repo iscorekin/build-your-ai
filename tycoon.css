@@ -241,3 +241,44 @@
  .ai-launch:has(.ai-reaction) .ai-monitor{gap:5px;padding:7px 9px}
  .ai-launch .ai-reaction strong{margin-top:.1em}
 }
+/* The investor and the owner sit on opposite sides of the screen. */
+.ai-goal>div+div,.ai-terms span{display:flex;align-items:center;justify-content:space-between;gap:.7em}
+.ai-goal>div+div{margin-top:.35em;font-size:.9em}
+.ai-goal .ai-bar{height:.82em;flex:1}
+.ai-deal .ai-monitor{justify-content:center}
+.ai-bids{display:grid;gap:.55em;max-height:39vh;overflow-y:auto;padding-bottom:4px;scrollbar-width:thin}
+#panel.company .ai-bids .ai-picked{background:#124944;border-color:#57e6bc;box-shadow:inset 3px 0 #57e6bc}
+.ai-terms{display:grid;gap:.35em;color:#34516a}
+.ai-terms b{color:#0a6651}
+.ai-terms span+span{padding-top:.35em;border-top:1px dashed #315b6a66;color:var(--ink)}
+.ai-deal .ai-buttons button:last-child{flex:1.6}
+.ai-deal .ai-note{line-height:1.24}
+#panel.company .ai-link.ai-upgrade{font-size:.9em;min-height:29px;align-self:center}
+#location .deal-map{background:#57e6bc;box-shadow:0 3px #078562}
+@media(max-height:450px),(max-width:655px){
+ .ai-deal .ai-monitor,.ai-deal .ai-control,.ai-pair:has(.ai-goal) .ai-control{gap:6px;padding:9px 11px}
+ .ai-deal .ai-bids{max-height:41vh;gap:5px}
+ #panel.company .ai-bids .ai-product{padding:5px;min-height:3.6em}
+ .ai-bids .ai-product .ai-face{width:2.25em;height:2.25em}
+ .ai-bids .ai-product small{margin-top:.05em}
+}
+@media(max-height:345px),(max-width:655px){
+ .ai-pair:has(.ai-goal) .ai-control,.ai-deal .ai-monitor,.ai-deal .ai-control{gap:4px;padding:7px 9px}
+ .ai-deal .ai-title{font-size:1.14em}
+ .ai-deal .ai-bids{max-height:44vh}
+ #panel.company .ai-bids .ai-product{font-size:.9em;padding:4px 6px}
+ #location:has(.deal-map){gap:7px;max-width:calc(100vw - 140px)}
+}
+#panel.company .ai-upgrade small{display:block;font-size:.93em;text-decoration:none;color:#3c5567;margin-top:.12em}
+@media(max-height:450px),(max-width:655px){
+ .ai-home .ai-monitor:has(.ai-product:nth-of-type(3)){padding:9px;gap:6px}
+ #panel.company .ai-home .ai-monitor:has(.ai-product:nth-of-type(3)) .ai-product{min-height:3.65em;padding:5px}
+ .ai-home .ai-monitor:has(.ai-product:nth-of-type(3)) .ai-face{width:2.2em;height:2.2em}
+}
+@media(max-height:345px),(max-width:655px){
+ #panel.company .ai-home .ai-monitor:has(.ai-product:nth-of-type(3)) .ai-product{min-height:3.15em;padding:4px}
+ .ai-home .ai-monitor:has(.ai-product:nth-of-type(3)){gap:4px;padding:7px 9px}
+ #panel.company .ai-home .ai-monitor:has(.ai-product:nth-of-type(3)) .ai-link{min-height:25px}
+ #panel.company .ai-link.ai-upgrade{padding:.22em;font-size:.88em}
+ .ai-pair:has(.ai-goal) .ai-control{gap:4px;padding:6px 8px}
+}

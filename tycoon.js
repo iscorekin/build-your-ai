@@ -335,6 +335,7 @@ function act(s,key,arg,z){
    case 'aiNew':case 'aiSign':case 'aiUpdate':
      if(p)return 'Заверши текущий проект';
      if(key==='aiSign'&&!offer)return 'Заказ недоступен';
+     if(key==='aiUpdate'&&product?.sold)return 'Этот ИИ уже продан';
      if(key==='aiUpdate'&&(!product||product!==recent(c,product)))return 'Выбери последнюю версию';
      c.project=draft(c,key==='aiSign'?offer:null,key==='aiUpdate'?product:null);
      break;
@@ -433,11 +434,12 @@ function restore(s,raw){
  const board=[0,1,2].map(i=>readOffer(raw.board?.[i],i));
  if(board.every(Boolean)&&new Set(board.map(b=>b.id)).size===3)c.board=board;
  c.serial=Math.max(...c.board.map(b=>b.id),int(raw.serial)?raw.serial:0);
- const ids=new Set(),lines=new Set();
+ const ids=new Set(),lines=new Set(),sold=new Set();
  for(const a of raw.archive){
    const p=readProject(a);
    if(!p||p.stage!=='ready'||!int(a.id)||!a.id||ids.has(a.id))continue;
    const active=!p.contract&&!lines.has(p.line)&&!!a.active;
+   if(!p.contract&&a.sold===true)sold.add(p.line);
    const edition=a.edition===32?32:31;
    c.archive.push({...p,id:a.id,edition,payout:limit(a.payout,630),users:limit(a.users,edition===32?320:308),
      age:limit(a.age),active,queue:limit(a.queue,3000)});
@@ -447,6 +449,9 @@ function restore(s,raw){
    if(!p.contract)c.tech=Math.max(0,c.tech);
  }
  for(const a of c.archive){
+   // Keep past helper credit in the release record. A sold service can
+   // neither resume its queue nor be selected for new work.
+   if(!a.contract&&sold.has(a.line))Object.assign(a,{sold:true,active:false,queue:0});
    const prior=assigned(c,a);
    if(!prior||prior.id>=a.id||a.id<3||conflict(prior,a))a.helper=null;
    const {score,reviews,insight}=evaluate(c,a);
@@ -455,6 +460,7 @@ function restore(s,raw){
  // Resolve references only after restoring the whole archive and its grades.
  for(const a of c.archive)if(current(a))a.reviews=reviewsFor({company:c},a,a);
  c.project=readProject(raw.project);
+ if(c.project&&!c.project.contract&&sold.has(c.project.line))c.project=null;
  if(c.project?.helper){
    const prior=assigned(c,c.project);
    if(!prior?.active||c.count<2||conflict(prior,c.project))c.project.helper=null;

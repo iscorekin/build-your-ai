@@ -353,6 +353,43 @@ function cartSummary(s) {
   return {total,seats,free,seconds,quantities,problem};
 }
 const canReconnect=(s,r)=>r.type==='pc'?r.started&&!missingCable(s,r):r.blades!==undefined?r.started:s.connected.includes(r.type);
+const moveLock=s=>s.fault?'fault':s.buildLeft>0?'building':'';
+const moveReasons={
+  unavailable:'Сделка доступна только новой компании в гараже',
+  fault:'Сначала устрани сбой',building:'Строительство идёт',
+  project:'Заверши или отмени текущий проект',
+  tech:'Разрабатывай новый ИИ на двух ПК, пока работает твой сервис',
+  second:'Запусти два своих сервиса, чтобы один остался у тебя',
+  update:'Обнови ИИ по просьбе пользователя до 8/10',
+  cash:'Не хватает денег'
+};
+const loftCredit=21500;
+// Older updates had no reader requests. A completed series of experiments
+// also qualifies when there is no remaining request to answer.
+function recommended(s,latest) {
+  return !Tycoon.request(s,latest)||s.company.archive.some(a=>
+    !a.contract&&a.line===latest.line&&a.version>=1&&
+    (a.edition===31?a.score>=8:Tycoon.feedback(s,a)?.bonus>0));
+}
+// A quote is read-only. Recompute the eligibility of the selected release
+// on confirmation, since a project may have replaced it in the meantime.
+function loftDeal(s) {
+  const c=s.company,available=!!c&&!s.legacy&&s.room===0;
+  const price=rooms[1].price,cost=price-loftCredit,missing=Math.max(0,Math.ceil(cost-s.cash));
+  const lines=new Set(),products=[];
+  let active=0;
+  if(available)for(const a of c.archive){
+    if(a.contract||lines.has(a.line))continue;
+    lines.add(a.line);
+    if(!a.active||a.sold)continue;
+    active++;
+    if(a.version>=1&&a.score>=8&&recommended(s,a))products.push(a);
+  }
+  const block=!available?'unavailable':moveLock(s)||(
+    c.project||s.training||s.jobs.length||s.deals.length?'project':
+    c.tech<rooms[1].gen?'tech':active<2?'second':!products.length?'update':missing?'cash':'');
+  return {available,price,credit:loftCredit,cost,missing,products,block,reason:moveReasons[block]||''};
+}
 function reason(s,action,arg) {
   const r=s.rigs[s.selected], part=owns(parts,arg)?parts[arg]:null;
   const order=Number.isInteger(arg)&&s.orders[arg],line=Number.isInteger(arg)&&s.lines[arg];
@@ -467,11 +504,14 @@ function reason(s,action,arg) {
       if(!Number.isInteger(arg)||!s.jobs[arg]) return 'Нет такого заказа';
       if(action==='claim'&&s.jobs[arg].left>0) return 'Работа ещё идёт';
       return '';
+    case 'sellMove': {
+      const deal=loftDeal(s);
+      return deal.reason||(deal.products.some(a=>a.id===arg)?'':'Выбери подходящий выпуск ИИ');
+    }
     case 'move': {
       const room=rooms[s.room+1];
       if(!room) return 'Это последний зал';
-      if(s.fault) return 'Сначала устрани сбой';
-      if(s.buildLeft>0) return 'Строительство идёт';
+      if(moveLock(s))return moveReasons[moveLock(s)];
       const price=s.room===3?(phases[s.build]?.price||0):room.price;
       return gate(s,{gen:room.gen,price});
     }
@@ -651,13 +691,22 @@ function act(s,action,arg) {
       s.cash+=Math.floor(job.price*(1-left/job.seconds));
       break;
     }
+    case 'sellMove':
     case 'move': {
       if(s.room===3&&s.build<phases.length) {
         s.cash-=phases[s.build].price;
         s.buildLeft=phases[s.build].seconds;
       } else {
         const room=rooms[++s.room];
-        if(s.room!==4) s.cash-=room.price;
+        if(action==='sellMove'){
+          const sold=s.company.archive.find(a=>a.id===arg);
+          for(const a of s.company.archive)if(!a.contract&&a.line===sold.line){
+            a.sold=true;
+            a.active=false;
+            a.queue=0;
+          }
+          s.cash-=room.price-loftCredit;
+        }else if(s.room!==4)s.cash-=room.price;
         s.lines=[...room.lines];
         s.tripped=s.lines.map(()=>false);
         s.temp=22;
@@ -860,7 +909,7 @@ function restore(raw,asCompany=raw?.version===3) {
 }
 const restoreCompany=raw=>restore(raw,true);
 const api={parts,slots,first,cables,hasCable,missingCable,locked,rooms,models,phases,services,jobs,factors,awayLimit,awayFactor,career,
-  newGame,startCompany,restore,restoreCompany,technology,act,reason,spec,stats,tick,grade,sellPrice,deliverySeconds,capacity,canReconnect,cartSummary,pcRecipe};
+  newGame,startCompany,restore,restoreCompany,technology,loftDeal,act,reason,spec,stats,tick,grade,sellPrice,deliverySeconds,capacity,canReconnect,cartSummary,pcRecipe};
 if(typeof window!=='undefined') window.Rules=api;
 if(typeof module!=='undefined') module.exports=api;
 })();
