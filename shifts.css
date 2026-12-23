@@ -1,0 +1,92 @@
+/* The client speaks from the left. The bot and the invoice stay together. */
+.shift-board .ai-pair{grid-template-columns:minmax(0,45fr) minmax(0,55fr);min-height:min(25em,59vh)}
+.shift-board .ai-monitor{
+ background:radial-gradient(#fff2 .9px,transparent 1px) 0 0/12px 12px,
+ linear-gradient(150deg,var(--ink-client),#15283f);gap:1.15em;justify-content:center
+}
+.shift-board .ai-control{background:#f7f6f0;gap:1em}
+.shift-portrait{display:block;width:5.1em;height:5.1em;flex:none}
+.shift-owner,.shift-payment,.shift-countdown,.shift-net,.shift-terms,.shift-working{
+ display:flex;align-items:center;gap:.55em;justify-content:space-between
+}
+.shift-owner>span{margin-right:auto}
+.shift-owner strong,.shift-owner small{display:block}
+.shift-owner strong{font-weight:740;font-size:1.4em;line-height:1.1}
+.shift-owner small{font-size:.98em;color:var(--light-client)}
+.shift-owner>b{border:1px solid #ffffff65;background:#0e17284d;border-radius:1em;padding:.23em .62em;font-weight:550}
+.shift-quote{font-size:1.05em;line-height:1.26;background:#fffaf0;color:#142337;border-radius:2px 1em 1em 1em;padding:1em;position:relative}
+.shift-quote:before{content:"";position:absolute;bottom:calc(100% - 1px);left:0;border:.48em solid transparent;border-left-color:#fffaf0;border-bottom-color:#fffaf0}
+.shift-quote b{display:block;color:var(--ink-client);font-size:1.1em;margin-bottom:.4em}
+.shift-quote span{font-weight:510}
+.shift-pick,.shift-crew{display:grid;gap:.48em;grid-template-columns:repeat(3,minmax(0,1fr))}
+#panel.company button.shift-client,#panel.company .shift-agent{
+ padding:.45em .2em;min-width:0;flex-direction:column;gap:.22em;
+ font-size:1em;background:white;box-shadow:0 2px #16213a25;color:#142d43;border:2px solid #d0d9dc
+}
+#panel.company .shift-client .shift-portrait{width:2.45em;height:2.45em}
+#panel.company .ai-monitor .shift-client{background:#15223a9c;border-color:#ffffff28;color:#fff}
+#panel.company .ai-monitor .shift-client.shift-selected{background:#fff5d9;border-color:#ffd873;color:#17273c}
+#panel.company .shift-agent.shift-selected{background:#d9fbf1;border-color:#00826c;box-shadow:0 2px #005247}
+.shift-agent .ai-face{width:2.5em;height:2.5em}
+.shift-agent span,.shift-agent bdi,.shift-working b,.shift-reply bdi{
+ display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0;max-width:100%
+}
+.shift-agent small{display:block;color:#3e566d;font-size:.9em;font-weight:540}
+.shift-payment{color:#152c3f;font-size:1.04em;font-weight:710;padding-bottom:.55em;border-bottom:1px dashed #98aab5}
+.shift-payment strong,.shift-countdown strong{font-weight:800;color:#006b57;letter-spacing:-.04em;font-size:1.65em}
+.shift-terms,.shift-policy,.shift-net{color:#455464;font-size:.91em;font-weight:510}
+.shift-net b,.shift-terms b{color:#1c364e}
+.shift-net{font-variant-numeric:tabular-nums}
+.shift-term,.shift-reply{font-size:.96em;color:var(--light-client);font-weight:590}
+.shift-reply bdi{display:inline-block;max-width:11em;vertical-align:bottom}
+.shift-reply{color:#fff}
+.shift-warn{color:#a33916;font-weight:630;font-size:.95em}
+.shift-working{justify-content:flex-start;font-size:1.15em}
+.shift-progress{height:.83em;border-radius:.75em;background:#d2dde3;overflow:hidden}
+.shift-progress i{display:block;height:100%;background:repeating-linear-gradient(-45deg,#00786d 0 8px,#079783 8px 16px);border-radius:inherit}
+#monitor #panel>header .shift-link{background:#d3fff2;color:#0a5148;font-weight:700}
+#panel.company .shift-send{min-width:0}
+#panel.company .shift-send:disabled{background:#dfe5eb;color:#586777;opacity:1;box-shadow:none}
+#panel.company .ai-buttons .shift-send{background:#e2eaf7;color:#18334f}
+@media(max-width:880px),(max-height:480px){
+ .shift-board .ai-monitor,.shift-board .ai-control{gap:.55em;padding:12px 15px}
+ .shift-board .ai-pair{min-height:calc(100dvh - 92px)}
+ .shift-owner .shift-portrait{width:3.8em;height:3.8em}
+ .shift-quote{padding:.72em;font-size:1em}
+ .shift-quote b{margin-bottom:.2em}
+ .shift-owner strong{font-size:1.23em}
+ #panel.company button.shift-client,#panel.company .shift-agent{padding:.28em;gap:.13em}
+ .shift-agent .ai-face{width:2.16em;height:2.16em}
+ .shift-payment strong{font-size:1.5em}
+ .shift-payment{padding-bottom:.28em}
+}
+@media(max-width:680px),(max-height:360px){
+ .shift-board .ai-monitor,.shift-board .ai-control{padding:7px 9px;gap:5px}
+ .shift-board .ai-pair{min-height:calc(100dvh - 76px)}
+ .shift-quote{padding:.58em;line-height:1.16}
+ .shift-quote b{font-size:1.02em}
+ .shift-owner .shift-portrait{width:3.3em;height:3.3em}
+ .shift-pick,.shift-crew{gap:4px}
+ .shift-agent .ai-face{height:2em;width:2em}
+ .shift-term,.shift-reply{line-height:1.14}
+ .shift-payment strong{font-size:1.35em}
+ .shift-payment{padding-bottom:.2em}
+ #panel.company button.shift-client{flex-direction:row;font-size:.92em;gap:.15em}
+ #panel.company .shift-client .shift-portrait{width:1.95em;height:1.95em}
+ .shift-policy,.shift-terms,.shift-net,.shift-warn{line-height:1.12}
+ #panel.company .shift-board .ai-buttons button{padding:.38em .3em}
+ #monitor #panel>header:has(.shift-link) .ai-nav{margin-left:0;padding-inline:.43em}
+}
+@media(max-width:495px){.shift-board .ai-pair{grid-template-columns:auto}}
+
+.shift-answer{display:flex;align-items:center;gap:.45em;color:var(--light-client);font-size:.96em;line-height:1.2}
+.shift-answer bdi{display:block;color:white;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:10em;font-weight:680}
+.shift-answer .ai-face{width:2.6em;flex:none}
+.shift-brief{font-weight:620;color:#2b4357;font-size:.94em}
+#panel.company .shift-coach{color:#144f8b;text-decoration:underline;font-weight:650;padding:.22em}
+#panel.company .shift-weak small{color:#a33916}
+#panel.company button.shift-send{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.shift-crew:has(.shift-more){grid-template-columns:repeat(3,minmax(0,1fr)) 2.6em}
+.shift-loss{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 .3em}
+.shift-loss b{white-space:nowrap}
+#panel.company .shift-more{grid-column:4;padding:0;font-size:1.5em}

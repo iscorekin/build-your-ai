@@ -127,7 +127,7 @@ function invitation(s,p,tf){
  const jobs=new Set();
  let example;
  for(const a of s.company.archive){
-  if(!a.active)continue;
+  if(!a.active||T.onShift(s.company,a.id))continue;
   const {index}=T.profession(a);
   if(jobs.has(index))continue;
   jobs.add(index);
@@ -395,7 +395,7 @@ function report(s,ui,z,p){
    const total=another?'<div class="ai-port-result">'+note('Вся компания сейчас')+'<b>'+money(z.income)+'/с</b></div>':'';
    const next=another&&actionable&&!s.room&&!s.orders.length&&s.rigs.length===1&&!upgrade(s,z)?
     note(T.lesson(s,p,z.company.tf).why,'wb-why')+button('Создать ещё ИИ','aiNew','','ai-link'):
-    goal(s,z,p,false,actionable);
+    ShiftUI.back(s,p)||goal(s,z,p,false,actionable);
    right=(ClientJobs.available(s)?SubscriptionsUI.sales(p,q,launch):sales(p,q,z.company.streams.length>1))+total+next;
  }
  else right=title('В архиве')+note('Эта версия больше не отвечает пользователям.')+
@@ -438,7 +438,7 @@ function home(s,ui,z){
   const who=esc(T.audiences[p.audience])+' · '+esc(T.topics[p.topic]);
   const label=current?'Продолжить':'Обновить';
   const card=button(face(p.icon)+'<span><b><bdi>'+esc(p.name)+'</bdi> '+version(p)+'</b>'+
-   '<small>'+(q.building?'На стройке · клиенты ждут':q.assisting?'Помогает · клиенты ждут':who)+'</small></span><strong>'+earnings(q)+'<small>Отчёт ›</small></strong>',
+   '<small>'+(q.shifting?'На смене · клиенты ждут':q.building?'На стройке · клиенты ждут':q.assisting?'Помогает · клиенты ждут':who)+'</small></span><strong>'+earnings(q)+'<small>Отчёт ›</small></strong>',
    'aiReport',p.id,'ai-product','Отчёт · '+p.name+' '+version(p));
   return '<div class="ai-line">'+card+button(label,'aiUpdate',p.id,'ai-direct',label+' «'+p.name+'»')+'</div>';
  }).join('');
@@ -471,7 +471,8 @@ function open(s,ui,tab){
  if(tab===9)ui.siteBuilder=ui.siteIndex=null;
  if(tab===10)ui.bpWho=null;
  if(tab===11)ui.aiSubscriber=ui.aiPrice=null;
- ui.aiReport=ui.aiReleased=ui.aiStop=ui.aiBid=ui.aiSwitch=ui.aiRequestSwitch=null;
+ if(tab===12)ShiftUI.open(ui);
+ ui.aiStudySwitch=ui.aiReport=ui.aiReleased=ui.aiStop=ui.aiBid=ui.aiSwitch=ui.aiRequestSwitch=null;
  ui.aiChecking=ui.aiIdeas=false;
  ui.aiPrevious=ui.aiDetails=ui.aiManual=ui.aiConcept=ui.aiCancel=ui.aiTeam=ui.aiTechnology=false;
  if(!ui.tab&&s.company.project)window.TycoonProject?.open?.(s,ui);
@@ -479,6 +480,7 @@ function open(s,ui,tab){
 function action(s,ui,key,arg,z){
  const p=s.company.project;
  let reset=true;
+ if(ShiftUI.handles(key))return ShiftUI.action(s,ui,key,arg,z);
  if(SubscriptionsUI.handles(key))return SubscriptionsUI.action(s,ui,key,arg,z);
  if(key==='aiProjects'||key.startsWith('aiBig'))return ProjectUI.action(s,ui,key,arg,z);
  if(SiteUI.handles(key))return SiteUI.action(s,ui,key,arg,z);
@@ -534,7 +536,7 @@ function action(s,ui,key,arg,z){
   case 'aiTeam':ui.aiTeam=true;break;
   case 'aiConcept':ui.aiConcept=true;break;
   case 'aiReport':ui.aiReleased=null;ui.aiReport=arg;break;
-  case 'aiKeep':ui.aiCancel=false;ui.aiSwitch=ui.aiRequestSwitch=null;return;
+  case 'aiKeep':ui.aiCancel=false;ui.aiStudySwitch=ui.aiSwitch=ui.aiRequestSwitch=null;return;
   case 'aiConfirm':ui.aiCancel=true;return;
   case 'aiStop':ui.aiStop=arg;return;
   case 'aiReroll':return Rules.act(s,key,arg);
@@ -558,11 +560,15 @@ function action(s,ui,key,arg,z){
    // Only the review shortcut opens the previous reply. Leave the draft untouched.
    const compare=key==='aiSwitch'?ui.aiRequestSwitch===arg:key==='aiUpdate'&&ui.aiReport===arg&&
      !!T.request(s,s.company.archive.find(a=>a.id===arg&&a.active&&a.edition===32));
-   if(key==='aiUpdate'&&p){
+   if((key==='aiUpdate'||key==='aiShiftStudy')&&p){
     const target=s.company.archive.find(a=>a.id===arg&&a.active&&!a.contract);
     if(!target)return;
+    if(key==='aiShiftStudy'&&target.line===p.line){
+     const err=Rules.act(s,key,arg);
+     if(err)return err;
+    }
     open(s,ui);
-    if(target.line!==p.line){ui.aiCancel=true;ui.aiSwitch=target.id;if(compare)ui.aiRequestSwitch=arg}
+    if(target.line!==p.line){ui.aiCancel=true;ui.aiSwitch=target.id;if(key==='aiShiftStudy')ui.aiStudySwitch=arg;if(compare)ui.aiRequestSwitch=arg}
     else if(compare&&p.stage==='draft')ui.aiPrevious=true;
     break;
    }
@@ -570,12 +576,12 @@ function action(s,ui,key,arg,z){
     if(!p||!ui.aiCancel||arg!==ui.aiSwitch||!s.company.archive.some(a=>a.id===arg&&a.active&&!a.contract))return;
     const err=Rules.act(s,'aiCancel');
     if(err)return err;
-    key='aiUpdate';
+    key=ui.aiStudySwitch===arg?'aiShiftStudy':'aiUpdate';
    }
    if(key.startsWith('aiWizard'))return TycoonProject.action(s,ui,key,arg,z);
    const err=Rules.act(s,key,arg);
    if(err)return err;
-   if(['aiNew','aiSign','aiPlanOrder','aiUpdate','aiCancel','aiRelease','aiStart','aiFix','aiEvent','aiHelper','aiRevise'].includes(key)){
+   if(['aiNew','aiSign','aiPlanOrder','aiUpdate','aiShiftStudy','aiCancel','aiRelease','aiStart','aiFix','aiEvent','aiHelper','aiRevise'].includes(key)){
     open(s,ui,key==='aiCancel'&&p?.planning?2:undefined);
     if(key==='aiRelease')ui.aiReleased=ui.aiReport=s.company.archive[0].id;
     if(key==='aiUpdate'&&compare)ui.aiPrevious=true;
@@ -601,7 +607,9 @@ function render(s,ui,z){
  const nearEvent=p?.stage==='event'&&Number(s.cash.toFixed(1))>s.cash&&
    T.event(s,z.company.tf).options.some(o=>!o.available&&o.price-s.cash<1);
  const balance=nearPrice||nearEvent?'$'+fmt(Math.floor(s.cash*100)/100,2):money(s.cash);
- const body=ui.tab===11&&ClientJobs.available(s)?SubscriptionsUI.render(s,ui,z):
+ const shifts=ClientJobs.available(s);
+ const body=ui.tab===12&&shifts?ShiftUI.render(s,ui,z):
+  ui.tab===11&&shifts?SubscriptionsUI.render(s,ui,z):
   ui.tab===10&&ProjectUI.available(s)?ProjectUI.render(s,ui,z):
   ui.tab===9&&SiteUI.available(s)?SiteUI.render(s,ui,z):
   ui.tab===8&&FestivalUI.available(s)?FestivalUI.render(s,ui,z):
@@ -611,6 +619,8 @@ function render(s,ui,z){
   focus?report(s,ui,z,focus):ui.tab===2&&jobs?mail(s,z):ui.tab===3?archive(s,ui,z):
   p&&ui.tab===0?TycoonProject.render(s,ui,z):home(s,ui,z);
  const nav=first?'':(!atHome?button('Мои ИИ','aiTab',1,'ai-nav'):'')+
+   (shifts&&(atHome||focus?.active&&!ShiftUI.study(s,focus)||ui.tab===2)?ShiftUI.entry(s,focus?.id):'')+
+   (shifts&&ui.tab===12?button('Разовые заказы','aiTab',2,'ai-nav'):'')+
    (ui.tab===10?button('Пустыня','aiSite','','ai-nav'):'')+
    (ui.tab===8||ui.tab===9?button('Клиенты','aiClients','','ai-nav'):'')+
    (ui.tab===9?button('Фестиваль','aiContest','','ai-nav'):'')+
@@ -618,7 +628,7 @@ function render(s,ui,z){
    (atHome&&jobs?button(ClientJobs.available(s)?'Разовые заказы':'Заказы клиентов','aiTab',2,'ai-nav'):'')+
    (atHome&&ClientJobs.available(s)&&(p||s.orders.length||!z.tf)?button('Большие клиенты','aiClients','','ai-nav'):'');
  if(!s.legacy&&window.SiliconDesktop){
-   const app=focus?'models':ui.tab===0?'studio':ui.tab===2?'jobs':'models';
+   const app=focus?'models':ui.tab===0?'studio':ui.tab===2||ui.tab===12?'jobs':'models';
    const flow=focus?ui.aiReleased&&!focus.contract:app==='studio'&&p&&!p.contract;
    const links=flow?timeline(focus||p,ui,!!focus,s)+nav:nav+button(icon('shop'),'shop','','ai-store','Магазин');
    return SiliconDesktop.toolbar(app,ui,links)+'<article>'+

@@ -550,13 +550,15 @@ function proposal(s,p,z,v,ui,q,old,l,feedback,brief){
  const risk=clientRisk(p,q);
  const task=feedback?'<div class="ai-feedback"><b>'+esc(feedback.name)+'</b> '+esc(feedback.text)+'</div>':
   title(p.revising?'Доработка · смени подход':'Как будем отвечать?');
- const heading=risk?note(risk,'ai-warn'):brief||task;
+ const job=ShiftUI.study(s,p);
+ const heading=job?brief:risk?note(risk,'ai-warn'):brief||task;
  const prior=l.exact||l.experience[0];
  const memory=prior?'<div class="wb-learned"><span>Опыт · <bdi>'+esc(prior.name)+'</bdi> '+version(prior)+'</span><b>'+
    (prior.mode<0?'Вручную':T.skills[prior.mode]||'Баланс')+' · '+prior.score+'/10</b></div>':'';
  const advice=feedback?note(same(p,recipes[feedback.mode])?'Стиль подходит'+(feedback.reward?' · +'+feedback.reward+' чел. при успехе':''):'Попробуй «'+modeName(p,feedback.mode)+'»','wb-advice'):
   note(p.points[2]===4?'Обычный спрос падает на треть.':esc(l.note),'wb-advice');
- const mode=ui.aiManual?note('Переноси очки касанием · всего 6'):advice;
+ const mode=job&&risk?note(risk,'ai-warn'):ui.aiManual?note('Переноси очки касанием · всего 6'):job?
+  note('Для смены · '+modeName(p,job.step===1?3:(job.index+job.variant+job.step)%3)+' · '+money(job.earned)+' ждут','wb-advice'):advice;
  const manual=button(ui.aiManual?'К стилям ответа':'Вручную','aiWizardManual','','ai-link');
  const cancel=button('Отменить проект','aiConfirm','','ai-link wb-cancel');
  const price=old||p.upgrade?'<div class="wb-update">'+train(s,z,v)+'</div>':train(s,z,v);
@@ -590,7 +592,7 @@ function render(s,ui,z){
  if(!s.legacy&&!ui.aiCancel&&!p.contract&&(p.stage==='training'||held))return notebook(s,p,z,v,held);
  if(!s.legacy&&!s.room&&!ui.aiCancel&&fractions(p)&&(c.tech<0||old)&&p.stage==='ready')return lessonReview(s,p,z,v,old,feedback);
  if(editing&&!s.legacy&&!ui.aiCancel&&!p.contract&&!p.version&&(ui.aiIdeas||p.ideaId===-1))return ideas(s,p,tf);
- const brief=s.room>=1&&!s.legacy?DemoDay.brief(s,ui,p,v):'';
+ const brief=s.room>=1&&!s.legacy?ShiftUI.brief(s,p,z)||DemoDay.brief(s,ui,p,v):'';
  const intro=p.contract?note(esc(p.contract.task)+' · '+esc(T.audiences[p.audience])):
    c.tech>=0?note(esc(T.types[p.type])+' для '+audienceGenitive[p.audience]+' · '+esc(T.topics[p.topic])):'';
  const speedWarning=editing&&!p.contract&&p.points[2]===4;

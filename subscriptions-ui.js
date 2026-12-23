@@ -16,7 +16,7 @@ const entry=id=>button('Подписки ›','aiSubscriptions',id,'sub-link');
 function sales(p,q,launch=''){
  const a=q.subscription,b=q.client;
  const row=(name,v)=>'<span>'+name+'<b>'+rate(v)+'</b></span>';
- const status=q.building?'На стройке · клиенты ждут':q.assisting?'Помогает · клиенты ждут':
+ const status=q.shifting?'На смене · клиенты ждут':q.building?'На стройке · клиенты ждут':q.assisting?'Помогает · клиенты ждут':
    q.served>q.demand+.05?'Ответы с очередью':q.served+.05<q.demand?'Ответы · ПК перегружен':'Ответы';
  return '<div class="sub-sales"><div class="ai-sales"><strong>'+rate(q.income)+'</strong>'+launch+entry(p.id)+'</div>'+
  row(status,q.publicIncome)+(b?row(esc(ClientJobs.names[b.index]),b.income):'')+

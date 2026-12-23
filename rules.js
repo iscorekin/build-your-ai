@@ -231,7 +231,7 @@ function site(s,z=stats(s)){
 }
 function sitePlan(s,id,z=stats(s)){
   const a=s.company?.archive.find(a=>a.active&&a.id===id);
-  const reason=siteBlock(s,z)||(!a?'Выбери работающий ИИ':'');
+  const reason=siteBlock(s,z)||(Tycoon.onShift(s.company,id)?'ИИ на смене':'')||(!a?'Выбери работающий ИИ':'');
   if(reason)return {ok:false,reason};
   const index=s.build,q=estimate(index,a),seconds=phases[index].seconds;
   const c=s.company,active={...s,buildLeft:seconds,company:{...c,site:{history:[...c.site?.history||[],q]}}};
@@ -372,6 +372,34 @@ function stats(s,offline=false) {
     z.income+=rentIncome;
   }
   return z;
+}
+const shifts=(s,z=stats(s))=>Tycoon.shifts(s,z);
+function shiftPlan(s,index,id,z=stats(s)){
+  const q=Tycoon.shiftQuote(s,index,id,z);
+  const income=z.income;
+  const slots=v=>v.company.subscriptions?.slots||[];
+  const subscribed=!!q.line&&slots(s).some(b=>b.line===q.line);
+  if(!q.ok)return {...q,income,after:income,home:0,away:0,loss:0,net:0,
+    net20:0,subscribersLost:0,subscribed};
+  // Only quote the selected job. Simulate the same interval without a
+  // shift so real queue, market, renewal and rental changes are included.
+  const base=JSON.parse(JSON.stringify(s)),work=JSON.parse(JSON.stringify(s));
+  Tycoon.startShift(work,q);
+  const after=stats(work).income;
+  // A concurrent training run may finish before the quoted time,
+  // releasing enough capacity to speed up the first, untimed task.
+  const seconds=tick(work,q.seconds,false,true);
+  tick(base,seconds);
+  const d=work.company.shift,complete=d.stage!=='running',success=complete&&d.success;
+  const home=base.cash-s.cash,away=work.cash-s.cash-d.amount,loss=home-away;
+  const reason=success?'':q.reason||(complete?d.history.at(-1).reason:'');
+  // The caller is comparing a single decision. Keep the escrow separate
+  // from earned revenue, including any previous steps paid on completion.
+  const paid=d.amount,credit=success?q.reward:-q.risk,net=credit-loss;
+  tick(base,20);tick(work,20);
+  const net20=credit+(work.cash-paid)-base.cash;
+  const subscribersLost=slots(base).reduce((n,b,i)=>n+Math.max(0,b.users-slots(work)[i].users),0);
+  return {...q,seconds,success,reason,income,after,home,away,loss,net,net20,subscribersLost,subscribed};
 }
 const subscriptions=(s,z=stats(s))=>Tycoon.subscriptions(s,z);
 function subscriptionPlan(s,index,id,price,z=stats(s)){
@@ -525,7 +553,7 @@ const demoUnlocked=s=>demoAvailable(s)&&s.company.demo?.best===3;
 const demoReasons={
   unavailable:'Для показа нужен лофт',power:'Подключи и включи ПК',project:'Заверши проект или отмени его',
   slot:'Выбери площадку',product:'Выбери работающий ИИ',grade:'Нужна оценка от 7/10',
-  busy:'Этот ИИ уже выступает здесь'
+  shift:'ИИ на смене',busy:'Этот ИИ уже выступает здесь'
 };
 function demoDay(s) {
   const available=demoAvailable(s),demo=available?s.company.demo:null;
@@ -541,7 +569,7 @@ function demoTry(s,index,id) {
   const d=demoDay(s),a=d.products.find(a=>a.id===id);
   const from=a?d.slots.findIndex(t=>t.product===a):-1;
   const block=d.block||(!Number.isInteger(index)||!d.slots[index]?'slot':
-    Tycoon.demoBlock(a,index)||(from===index?'busy':''));
+    Tycoon.onShift(s.company,id)?'shift':Tycoon.demoBlock(a,index)||(from===index?'busy':''));
   const reason=block==='skill'?d.slots[index].skill+' · нужно от 3':demoReasons[block]||'';
   const prize=!block&&from<0&&!d.slots[index].product&&d.count===d.best?demoPrizes[d.count]:0;
   return {ok:!block,block,reason,prize,from};
@@ -679,6 +707,7 @@ function reason(s,action,arg) {
     }
     case 'siteStart':return siteStart(s,arg);
     case 'move': {
+      if(s.company?.shift?.stage==='running')return 'Дождись конца смены';
       if(s.room===3&&siteOpen(s)){
         if(s.buildLeft)return 'Строительство идёт';
         if(s.build<phases.length)return 'Назначь ИИ на стройку';
@@ -750,6 +779,7 @@ function projectTF(s,z,planning=false){
   return projectStats(s,split,z).company?.tf||0;
 }
 function act(s,action,arg) {
+  if(action==='bigAssign'&&Tycoon.onShift(s.company,arg))return 'ИИ на смене';
   if(typeof action==='string'&&action.startsWith('big'))return big.act(s,action,arg);
   if(action==='demoShow'){
     const result=demoTry(s,arg?.index,arg?.id);
@@ -961,7 +991,7 @@ function interrupt(s) {
 // Integrate to the next event, so offline earnings and work follow the same
 // hardware constraints as a foreground run. Temperature relaxes exponentially.
 const awayLimit=8*3600,awayFactor=.05;
-function tick(s,seconds,offline=false) {
+function tick(s,seconds,offline=false,stopAtShift=false) {
   if(!Number.isFinite(seconds)||seconds<=0) return false;
   let shutdown=false;
   let left=offline?Math.min(awayLimit,seconds):seconds;
@@ -970,7 +1000,7 @@ function tick(s,seconds,offline=false) {
     s.buildLeft=Math.max(0,s.buildLeft-left);
     if(!s.buildLeft) s.build++;
   }
-  while(left>1e-9) {
+  while(left>1e-9&&(!stopAtShift||s.company.shift.stage==='running')) {
     const z=stats(s,offline);
     const stopAt=glitches[s.gen+1]&&s.repaired===null ? .86 : 1;
     const trainTime=z.speed?Math.max(0,(stopAt-s.progress)/z.speed):Infinity;
@@ -1035,7 +1065,7 @@ function tick(s,seconds,offline=false) {
   }
   if(s.jobs.length) refreshJobs(s);
   // The rest of this tick can already have cooled the room below 45 °C.
-  return shutdown;
+  return stopAtShift?seconds-left:shutdown;
 }
 const bounded=(v,min,max,otherwise=min)=>Number.isFinite(v)?Math.max(min,Math.min(max,v)):otherwise;
 const index=(v,max)=>Number.isInteger(v)&&v>=0&&v<=max?v:0;
@@ -1131,6 +1161,7 @@ function restore(raw,asCompany=raw?.version===3) {
     s.company=raw.version===3?Tycoon.restore(s,raw.company):Tycoon.create(s);
     restoreSite(s,raw.company?.site);
     big.restore(s,raw.company?.big);
+    Tycoon.restoreShift(s,raw.company?.shift);
   }
   // A v3 cart can contain hardware unlocked exclusively by company progress.
   s.cart=list(raw.cart).filter(id=>valid(id)&&!locked(s,parts[id]));
@@ -1138,7 +1169,8 @@ function restore(raw,asCompany=raw?.version===3) {
   return s;
 }
 const restoreCompany=raw=>restore(raw,true);
-const api={subscriptions,subscriptionPlan,projects:big.projects,projectPlan:big.projectPlan,parts,slots,first,cables,hasCable,missingCable,locked,rooms,models,phases,services,jobs,factors,awayLimit,awayFactor,career,
+const api={shifts,shiftPlan,subscriptions,subscriptionPlan,projects:big.projects,projectPlan:(s,id,z)=>
+  Tycoon.onShift(s.company,id)?{ok:false,reason:'ИИ на смене'}:big.projectPlan(s,id,z),parts,slots,first,cables,hasCable,missingCable,locked,rooms,models,phases,services,jobs,factors,awayLimit,awayFactor,career,
   newGame,startCompany,restore,restoreCompany,technology,loftDeal,demoDay,demoTry,site,sitePlan,siteUpgrade,act,reason,spec,stats,projectTF,tick,grade,sellPrice,deliverySeconds,capacity,canReconnect,cartSummary,pcRecipe};
 if(typeof window!=='undefined') window.Rules=api;
 if(typeof module!=='undefined') module.exports=api;

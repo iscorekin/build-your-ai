@@ -583,7 +583,7 @@ function action(key,arg,t){
    play('tap');ui.clientKit=arg;open('shop',2);return;
  }
  if(key.startsWith('ai')){
-   if(['aiTab','aiProject','aiReport','aiUpdate','aiNew','aiPlanOrder'].includes(key))desktop.remember(s,ui);
+   if(['aiTab','aiProject','aiReport','aiUpdate','aiNew','aiPlanOrder','aiShifts','aiShiftStudy'].includes(key))desktop.remember(s,ui);
    const before=s.cash,project=s.company.project;
    const error=TycoonUI.action(s,ui,key,arg,R.stats(s));
    if(error){toast(error);play('error');return}
@@ -610,9 +610,9 @@ function action(key,arg,t){
    const bid=key==='aiBidLot'&&s.company.festival?.bids[ui.aiLot];
    const prize=(key==='aiShow'||bid)&&s.cash>before;
    const cue=key==='aiRelease'?TycoonUI.releaseCue(s,s.company.archive[0]):
-     prize?'ship':bid?bid.win?'correct':'wrong':key==='aiStart'||key==='aiPeak'?'train':key==='aiFix'?'repair':'tap';
+     prize?'ship':bid?bid.win?'correct':'wrong':key==='aiCashShift'?'cash':key==='aiStart'||key==='aiPeak'||(key==='aiShift'||key==='aiShiftRisk')&&s.company.shift?.stage==='running'?'train':key==='aiFix'?'repair':'tap';
    if(key==='aiRelease'||prize){
-     if(key!=='aiRelease'||s.legacy||s.room){
+     if(key!=='aiRelease'||s.legacy||s.room&&!ShiftUI.study(s,s.company.archive[0])){
        if(cue==='ship')burst(innerWidth*.5,innerHeight*.45,true);
        if(s.cash>before)floater('+'+money(s.cash-before),innerWidth*.5,innerHeight*.42,true);
      }
@@ -977,7 +977,14 @@ function loop(){
  const stage=s.company.project?.stage,tech=s.company.tech;
  const level=s.company.clients?.level||0;
  const live=s.company.festival?.live,playing=live?.id;
+ const working=s.company.shift?.stage==='running';
  const shutdown=R.tick(s,dt);
+ if(working&&s.company.shift?.stage!=='running'){
+   const job=R.shifts(s),more=job.stage==='choice';
+   save();prevCash=s.cash;play(more?'correct':job.success?'cash':'wrong');
+   if(ui.panel!=='company'||ui.tab!==12)toast(more?'Биржа · клиент просит ещё':'Биржа · итог смены');
+   paint();
+ }
  if(playing&&!live.id){
    const f=Tycoon.festival(s,0).live;
    save();play(f.done?f.won?'ship':'wrong':'correct');
@@ -1084,7 +1091,7 @@ async function start(){
    offline(Math.max(0,(Date.now()-raw.at)/1000));
  }
  rebuild();
- if(P.freshDemo&&!s.legacy&&!ui.panel&&R.stats(s).tf)open('company');
+ if(P.freshDemo&&!s.legacy&&!ui.panel&&R.stats(s).tf)open('company',P.shiftDemo&&!s.company.project&&ClientJobs.available(s)?12:undefined);
  save(false);last=performance.now();view.loop(loop);
 }
 start().catch(e=>{

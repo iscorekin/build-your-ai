@@ -35,7 +35,7 @@ function app(ui){
  if(ui.panel==='computer')return 'home';
  if(ui.panel!=='company')return ui.panel;
  if(ui.aiReport)return 'models';
- return ui.tab===2?'jobs':ui.tab===0?'studio':'models';
+ return ui.tab===2||ui.tab===12?'jobs':ui.tab===0?'studio':'models';
 }
 function title(k,ui){
  if(ui.aiReport&&ui.panel==='company')return ui.aiReleased?'AI Studio':'Отчёт';
@@ -109,7 +109,10 @@ function launch(k,s,ui,open,toast){
  const w=windows.get(k);
  restore=w&&w.options&&!w.options.aiReleased&&w.project===s.company.project&&w.stage===s.company.project?.stage?w:null;
  if(k==='home')open('computer');
- else if(k==='studio'||k==='models'||k==='jobs')open('company',k==='studio'?0:k==='jobs'?2:[3,6,7,8,9,10,11].includes(restore?.tab)?restore.tab:1);
+ else if(k==='jobs'){
+   const shift=ClientJobs.available(s)&&(!s.company.project?.contract||s.company.shift?.stage);
+   open('company',shift?12:2);
+ }else if(k==='studio'||k==='models')open('company',k==='studio'?0:[3,6,7,8,9,10,11].includes(restore?.tab)?restore.tab:1);
  else open(k,k==='shop'?(ui.chapter?.app==='shop'&&ui.panel==='computer'?0:w?.tab):undefined);
  restore=null;
 }
@@ -128,12 +131,14 @@ function queue(s,z){
 function update(s,ui,z,exit){
  const p=s.company.project,ready=s.orders.filter(o=>!o.left).length;
  const progress=p?.stage==='training'?time(z.company.eta):p?.stage==='ready'?'Готово':p?.stage==='event'?'Требуется решение':p?'Черновик':'Новый проект';
- const counts={shipments:ready||s.orders.length,shop:s.cart.length,studio:p&&['event','ready'].includes(p.stage)?'!':'',jobs:!jobs(s)?'·':'',models:s.company.tech<0?'·':''};
+ const shift=s.company.shift;
+ const counts={shipments:ready||s.orders.length,shop:s.cart.length,studio:p&&['event','ready'].includes(p.stage)?'!':'',
+  jobs:!jobs(s)?'·':shift?.stage==='running'?(Number.isFinite(z.company.shift?.eta)?Math.ceil(z.company.shift.eta):'!'):shift?.stage==='choice'?'!':shift?.stage==='result'?'✓':'',models:s.company.tech<0?'·':''};
  for(const btn of monitor.querySelectorAll('#pc-apps button,#pc-dock [data-arg]')){
    const k=btn.dataset.arg,b=btn.querySelector('b'),count=counts[k];
    btn.classList.toggle('pc-locked',count==='·');btn.classList.toggle('pc-running',windows.has(k));
    btn.classList.toggle('pc-focus',active===k);b.hidden=!count||count==='·';
-   b.classList.toggle('pc-ready',k==='shipments'&&!!ready);
+   b.classList.toggle('pc-ready',k==='shipments'&&!!ready||k==='jobs'&&count==='✓');
    if(count)setText(b,String(count));
  }
  setText($('pc-clock'),new Date().toTimeString().slice(0,5));
