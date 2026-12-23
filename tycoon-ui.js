@@ -361,11 +361,12 @@ function report(s,ui,z,p){
  const reviews='<div class="ai-reviews">'+reaction+next+'</div>';
  const bonus=!p.contract&&p.payout?note('+'+money(p.payout)+' за первый выпуск','ai-market'):'';
  const role=T.profession(p),changed=role&&prior&&role.index!==T.profession(prior).index;
- const benefit=role&&['Ищет ошибки · +1 балл до 10','Приводит пользователей · +40%','Ускоряет обучение · −35% работы'][role.index];
+ const benefit=role&&['Проверит новый ИИ · +1 балл до 10','Новому ИИ +40% пользователей','Ускорит обучение ИИ · −35% работы'][role.index];
  const status=q&&p.version?q.assisting?'В команде':q.served?'Работает':'На паузе':version(p);
  const detail=role?(q?.served&&p.version&&p.helper?'':status+' · ')+esc(T.audiences[p.audience]):term(p);
- const award=role&&p.active?'<div class="ai-profession"><div><b>'+(changed?'Новая роль в твоей команде':'В твоей команде')+'</b>'+
-    '<small>'+(c.count<2?'После двух выпусков':'Позови в проект')+'</small></div>'+roleSource(p,role)+note(benefit)+'</div>':'';
+ const award=role&&p.active?'<div class="ai-profession"><div><b>«<bdi title="'+esc(p.name)+'">'+esc(p.name)+'</bdi>» в твоей команде</b>'+
+    (changed?'<small>Новая роль</small>':'')+'</div>'+roleSource(p,role)+note(benefit)+
+    '<small>'+(c.count<2?'После двух выпусков позови в проект':'Позови в проект')+'</small></div>':'';
  const left='<div class="ai-result">'+chip(p,heading,detail)+score+'</div>'+bonus+reviews+award+teammate(s,p,z);
  let right;
  if(p.contract){

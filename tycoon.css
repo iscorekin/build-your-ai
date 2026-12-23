@@ -349,7 +349,10 @@
 #panel.company .ai-line .ai-direct:hover{background:#b5ffea}
 .ai-profession{border-top:1px solid #ffffff3a;padding-top:.45em;color:var(--sea);line-height:1.12}
 .ai-profession .ai-note{margin-top:.15em;color:#ebf7ff}
-.ai-profession>div:first-child{display:flex;align-items:baseline;justify-content:space-between;gap:.3em;flex-wrap:wrap}
+.ai-profession>div:first-child{display:flex;align-items:baseline;justify-content:space-between;gap:.3em;white-space:nowrap}
+.ai-profession>div:first-child b{display:flex;align-items:baseline;min-width:0}
+.ai-profession bdi{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ai-profession>small{display:block;margin-top:.14em}
 .ai-profession small{color:#d1e5f1;font-size:.92em}
 .ai-profession .ai-role-source{display:block;color:#fff;line-height:1.22;font-weight:640;margin-top:.14em}
 .ai-candidate .ai-role-source{font-size:.92em}
@@ -367,7 +370,8 @@
  .ai-line .ai-product small{font-size:.87em}
  #panel.company .ai-line .ai-direct{font-size:.9em;padding:.32em}
  .ai-profession{font-size:.93em;padding-top:.28em}
- .ai-profession .ai-note{line-height:1.1;font-size:.96em}
+ #panel.company .ai-profession .ai-note{line-height:1.1;font-size:.96em}
+ .ai-profession .ai-role-source,.ai-profession .ai-note,.ai-profession>small{margin-top:0}
  .ai-launch:has(.ai-profession) .ai-monitor{gap:4px;padding:7px 9px}
  .ai-launch:has(.ai-profession) .ai-reviews{line-height:1.14;gap:4px}
  .ai-launch:has(.ai-profession) .ai-title{font-size:1.08em}
