@@ -171,11 +171,11 @@ function sales(p,q,multiple){
    return '<div class="ai-sales"><strong>'+earnings(q)+'</strong>'+note('Доход этого ИИ')+'</div>'+
     '<div class="ai-flow">'+note('Пользователи · '+money(q.publicIncome)+'/с'+(q.queue?' · очередь '+fmt(q.queue,0):''))+
     note(esc(ClientJobs.names[a.index])+' · '+earnings(a),'ai-good')+
-    note(q.assisting?'Помогает в проекте. Клиенты ждут.':fmt(a.served)+' из '+fmt(a.demand)+' отв/с')+'</div>';
+    note(q.building?'На стройке · клиенты ждут':q.assisting?'Помогает в проекте. Клиенты ждут.':fmt(a.served)+' из '+fmt(a.demand)+' отв/с')+'</div>';
  }
  const flow=q.demand-q.served,drain=clearing([q]);
  const caughtUp=!q.assisting&&q.demand>0&&!q.queue&&Math.abs(flow)<.05;
- const message=q.assisting?'Помогает в разработке. Запросы ждут.':
+ const message=q.building?'На стройке · клиенты ждут':q.assisting?'Помогает в разработке. Запросы ждут.':
   drain?drain.flow:caughtUp?'Отвечаем всем · '+fmt(q.served)+' отв/с':'ПК отвечает на '+fmt(Math.min(q.served,q.demand))+' из '+fmt(q.demand)+' запросов/с'+(flow>.05?'. Остальные ждут.':'');
  return '<div class="ai-sales"><strong>'+earnings(q)+(drain?'<small>временно</small>':'')+'</strong>'+note((multiple?'<b>Этот ИИ</b> · ':'')+esc(T.audiences[p.audience])+' платят $'+fmt(rate(p),3)+' за каждый ответ.')+'</div>'+
   '<div class="ai-flow">'+note(message)+
@@ -292,6 +292,7 @@ function goal(s,z,p,home=false,actionable=false){
     (actionable&&p.line===job.line?'':primary(stage,'aiProject'))+(p&&job.line!==p.line?update:'');
  }
  if(s.room&&!z.tf&&!Rules.reason(s,'connect'))return note('Чтобы ИИ снова отвечали, подключи ПК.')+primary('Подключить ПК','connect')+update;
+ if(!s.orders.length&&SiteUI.priority(s))return SiteUI.goal(s,z,update);
  if(ClientJobs.available(s)&&!s.orders.length)return ClientJobs.goal(s,z,update,home,p);
  if(s.room===1&&!s.legacy&&z.tf&&!s.orders.length){
    const day=Rules.demoDay(s);
@@ -423,15 +424,16 @@ function home(s,ui,z){
   const who=esc(T.audiences[p.audience])+' · '+esc(T.topics[p.topic]);
   const label=current?'Продолжить':'Обновить';
   const card=button(face(p.icon)+'<span><b><bdi>'+esc(p.name)+'</bdi> '+version(p)+'</b>'+
-   '<small>'+(q.assisting?'Помогает · клиенты ждут':who)+'</small></span><strong>'+earnings(q)+'<small>Отчёт ›</small></strong>',
+   '<small>'+(q.building?'На стройке · клиенты ждут':q.assisting?'Помогает · клиенты ждут':who)+'</small></span><strong>'+earnings(q)+'<small>Отчёт ›</small></strong>',
    'aiReport',p.id,'ai-product','Отчёт · '+p.name+' '+version(p));
   return '<div class="ai-line">'+card+button(label,'aiUpdate',p.id,'ai-direct',label+' «'+p.name+'»')+'</div>';
  }).join('');
- const drain=!c.project&&!z.company.festival&&clearing(z.company.streams);
+ const rent=z.company.site?.rentIncome;
+ const drain=!rent&&!c.project&&!z.company.festival&&clearing(z.company.streams);
  // Compare the displayed tenths, leaving actual earnings untouched.
  const rounded=z.company.streams.reduce((n,q)=>n+Number(q.income.toFixed(1)),0);
  const approximate=items.length>1&&fmt(rounded)!==fmt(z.company.income);
- const sum=title('Мои ИИ')+'<div class="ai-total">'+note(z.company.festival?'С фестивалем':drain?'Временный доход':'Доход от ответов')+'<strong>'+(approximate&&!z.company.festival?'≈':'')+earnings(z.company)+'</strong></div>';
+ const sum=title('Мои ИИ')+'<div class="ai-total">'+note(rent?'С арендой':z.company.festival?'С фестивалем':drain?'Временный доход':'Доход от ответов')+'<strong>'+(approximate&&!z.company.festival&&!rent?'≈':'')+earnings(rent?z:z.company)+'</strong></div>';
  const portfolio=sum+(products||note('Здесь появятся твои работающие ИИ.'))+button('История версий','aiTab',3,'ai-link');
  const head=items[0],first=s.rigs[0];
  const upgraded=!c.project&&first.parts.gpu==='gpu4'&&first.on&&s.rigs.length===1&&(drain||own(c).length===1);
@@ -449,6 +451,7 @@ function open(s,ui,tab){
  if(tab===6)DemoDay.open(s,ui);
  if(tab===7)ClientJobs.open(s,ui);
  if(tab===8)FestivalUI.open(s,ui);
+ if(tab===9)ui.siteBuilder=ui.siteIndex=null;
  ui.aiReport=ui.aiReleased=ui.aiStop=ui.aiBid=ui.aiSwitch=ui.aiRequestSwitch=null;
  ui.aiPrevious=ui.aiDetails=ui.aiManual=ui.aiConcept=ui.aiCancel=ui.aiTeam=false;
  if(!ui.tab&&s.company.project)window.TycoonProject?.open?.(s,ui);
@@ -456,6 +459,7 @@ function open(s,ui,tab){
 function action(s,ui,key,arg,z){
  const p=s.company.project;
  let reset=true;
+ if(SiteUI.handles(key))return SiteUI.action(s,ui,key,arg,z);
  if(FestivalUI.handles(key))return FestivalUI.action(s,ui,key,arg,z);
  if(['aiClients','aiAccount','aiTerritory','aiCandidates','aiCandidate','aiClient','aiFinal','aiClientNew'].includes(key))
    return ClientJobs.action(s,ui,key,arg,z);
@@ -537,14 +541,16 @@ function render(s,ui,z){
  const nearEvent=p?.stage==='event'&&Number(s.cash.toFixed(1))>s.cash&&
    T.event(s,z.company.tf).options.some(o=>!o.available&&o.price-s.cash<1);
  const balance=nearPrice||nearEvent?'$'+fmt(Math.floor(s.cash*100)/100,2):money(s.cash);
- const body=ui.tab===8&&FestivalUI.available(s)?FestivalUI.render(s,ui,z):
+ const body=ui.tab===9&&SiteUI.available(s)?SiteUI.render(s,ui,z):
+  ui.tab===8&&FestivalUI.available(s)?FestivalUI.render(s,ui,z):
   ui.tab===7&&ClientJobs.available(s)?ClientJobs.render(s,ui,z):
   ui.tab===6&&s.room>=1&&!s.legacy?DemoDay.render(s,ui,z):
   ui.tab===4&&canDeal(s)?deal(s,ui,z):ui.tab===5&&s.room===1&&own(c).some(a=>a.sold)?welcome(s):
   focus?report(s,ui,z,focus):ui.tab===2&&jobs?mail(s,z):ui.tab===3?archive(s,ui,z):
   p&&ui.tab===0?TycoonProject.render(s,ui,z):home(s,ui,z);
  const nav=first?'':(!atHome?button('Мои ИИ','aiTab',1,'ai-nav'):'')+
-   (ui.tab===8?button('Клиенты','aiClients','','ai-nav'):'')+
+   (ui.tab===8||ui.tab===9?button('Клиенты','aiClients','','ai-nav'):'')+
+   (ui.tab===9?button('Фестиваль','aiContest','','ai-nav'):'')+
    (atHome&&FestivalUI.available(s)&&(p||s.orders.length||!z.tf)?button('Фестиваль','aiContest','','ai-nav'):'')+
    (atHome&&jobs?button(ClientJobs.available(s)?'Разовые заказы':'Заказы клиентов','aiTab',2,'ai-nav'):'')+
    (atHome&&ClientJobs.available(s)&&(p||s.orders.length||!z.tf)?button('Большие клиенты','aiClients','','ai-nav'):'');

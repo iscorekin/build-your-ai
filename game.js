@@ -269,13 +269,18 @@ function position(){
  }
  arrow.style.setProperty('--dir',dir+'deg');arrow.style.left=x+'px';arrow.style.top=y+'px';
 }
-function locationInfo(){
+function locationInfo(z=R.stats(s)){
  const idx=ui.city,p=R.rooms[idx],btn=$('location');
  if(ui.area!=='city'){btn.hidden=true;return}
  const phase=idx===4&&s.room===3?R.phases[s.build]:null;
  const price=phase?.price??(idx===4&&s.room===3?0:p.price);
  const sub=p.limit+(p.limit===4?' места':' мест')+' · '+fmt(p.lines.reduce((a,b)=>a+b)/1000)+' кВт';
  const current=idx===s.room,next=idx===s.room+1;
+ if(idx===4&&next&&SiteUI.available(s)){
+   const text=SiteUI.map(s,z);
+   if(btn.dataset.value!==text&&!pressing){btn.dataset.value=text;btn.innerHTML=text}
+   btn.hidden=false;return;
+ }
  const info=phase?(s.build+1)+'/7 · '+phase.name:sub;
  const wait=s.buildLeft?time(s.buildLeft):'';
  const blocked=next?R.reason(s,'move'):'';
@@ -332,6 +337,7 @@ function agenda(z){
    else if(p?.stage==='event')text='Событие · выбрать решение';
    else if(p?.stage==='ready')text='Проверить ответ ИИ';
    else if(p)text=c.tech<0?'Создать первый ИИ':'Настроить проект';
+   else if(SiteUI.priority(s)){text=SiteUI.agenda(s);action='aiSite'}
    else if(FestivalUI.available(s)){text=FestivalUI.agenda(s);action='aiContest'}
    else if(ClientJobs.available(s)){text=ClientJobs.agenda(s);action='clients'}
    else if(s.room===1&&!s.legacy){text='Демо-день · '+R.demoDay(s).count+'/3';action='demoDay'}
@@ -399,7 +405,7 @@ function paint(force=false){
  }
  $('status').classList.toggle('alert',!!goal.alert);$('status').hidden=!status;
  if($('status').dataset.value!==status){$('status').dataset.value=status;$('status').innerHTML=status}
- locationInfo();
+ locationInfo(z);
  const key=[ui.area,mark,ui.held,s.selected,s.room,s.rigs.length,s.orders.length,s.tripped.some(Boolean),s.temp>30,s.progress===1].join('|');
  if(force||key!==layout){layout=key;controls();spots()}
  else position();
@@ -483,7 +489,8 @@ function action(key,arg,t){
  if(key==='demoDay'&&s.room>=1&&!s.legacy){play('tap');open('company',6);return}
  if(key==='clients'&&ClientJobs.available(s)){play('tap');open('company',7);return}
  if(key==='aiContest'&&ui.panel!=='company'&&FestivalUI.available(s)){play('tap');open('company',8);return}
- if(key==='clientKit'&&ClientJobs.available(s)&&['pc40','frame','rack400','rack1600'].includes(arg)){
+ if(key==='aiSite'&&ui.panel!=='company'&&SiteUI.available(s)){play('tap');open('company',9);return}
+ if(key==='clientKit'&&ClientJobs.available(s)&&['pc40','frame','rack400','rack1600','rack3200','rack6400'].includes(arg)){
    play('tap');ui.clientKit=arg;open('shop',2);return;
  }
  if(key.startsWith('ai')){
@@ -492,6 +499,9 @@ function action(key,arg,t){
    const error=TycoonUI.action(s,ui,key,arg,R.stats(s));
    if(error){toast(error);play('error');return}
    save(key!=='aiName');
+   if((key==='aiSiteCash'||key==='aiSitePartner')&&s.buildLeft>0){
+     play('move');change('city');return;
+   }
    if(key==='aiName')return;
    if(key==='aiStart'||key==='aiRelease'){
      P.event(key==='aiStart'?'product_started':'product_released',{
@@ -913,6 +923,9 @@ function loop(){
  if(tech<2&&s.company.tech===2){
    save();play('upgrade');toast('Два ПК в деле! Открыт переезд в лофт');
  }
+ if(tech===7&&s.company.tech===8&&SiteUI.available(s)){
+   save();play('upgrade');toast('Открыта гидростойка 6400!');
+ }
  for(const d of running)if(!d.left||d.failed){
    toast(d.failed?'Заказ сорван · −'+money(d.loss):'Готово! Забери оплату в почте');
    play(d.failed?'error':'correct');save();
@@ -933,7 +946,9 @@ function loop(){
  else if(due||building&&!s.buildLeft){
    if(due&&!drag?.dragging||building&&!s.buildLeft&&ui.area==='city')rebuild();
    play('box');
-   if(!due||ui.area!=='delivery'&&ui.panel!=='shipments')toast(due?(s.legacy?'Посылка у ворот':'Заказ доставлен'):'Этап строительства завершён');
+   if(due){
+     if(ui.area!=='delivery'&&ui.panel!=='shipments')toast(s.legacy?'Посылка у ворот':'Заказ доставлен');
+   }else if(ui.area!=='city'||!SiteUI.available(s))toast('Этап строительства завершён');
    save();
  }
  if(ui.panel==='exam'&&ui.answers<5&&clock-answersAt>.62){

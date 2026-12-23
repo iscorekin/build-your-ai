@@ -227,18 +227,19 @@ function arena(s,ui,f,tf,p){
     note(progress,'fest-share')+opponent(quote)+
     (v.done?button('Вернуться в тендер','aiTenderView','','fest-kit'):hardware(s,tf,v,p,ui.aiShareLive));
 }
-function grandFinal(f){
+function grandFinal(s,f){
  const v=f.live,won=v.won;
  const verdict=v.tied?'Ничья · ровно 50%':won?'Фестиваль наш!':'Блиц впереди';
  const reward=v.reward?'<strong class="fest-prize">+'+money(v.reward)+'</strong>':'';
  const msg=won?v.loyal?'Клиенты не пропустили ни секунды!':'Клиенты ждали. Попробуй оставить им мощность.':
   'На пике добавь мощности, после наплыва верни её клиентам.';
  return '<div class="fest-win">'+title(verdict)+note('Твой рекорд · '+standing(v.best),'ai-good')+
-    reward+note(msg)+primary('Ещё один фестиваль','aiFestivalReset')+'</div>';
+    reward+(SiteUI.available(s)?primary(SiteUI.agenda(s),'aiSite')+button('Ещё один фестиваль','aiFestivalReset'):
+    note(msg)+primary('Ещё один фестиваль','aiFestivalReset'))+'</div>';
 }
 function concert(s,ui,f,tf,p){
  const v=f.live,i=v.index,event=v.peaks[i];
- if(v.done)return grandFinal(f);
+ if(v.done)return grandFinal(s,f);
  if(ui.aiChoices)return picker(s,ui,f,i,tf);
  if(!p)return title(esc(event.name))+note('Нужен работающий ИИ.')+primary('Новый ИИ','aiNew');
  if(!v.available)return title(esc(event.name))+note(esc(v.reason),'ai-warn')+

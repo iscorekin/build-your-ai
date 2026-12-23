@@ -189,8 +189,98 @@ function spec(rig) {
   if(warning) warning+=' · скорость ÷'+((ram<need&&hot)?4:2);
   return {tf:error?0:tf,watts,ram,need,psu,warning:error||warning,error};
 }
+// A company can use the existing construction phases after its first real
+// Festival win. Classic saves keep their original construction and prices.
+const siteSkills=[0,2,1,0,2,1,0],siteGoal=300e6;
+const siteOpen=s=>!!s.company&&!s.legacy&&s.room>=3&&s.company.festival?.live.best>.5;
+const siteRates=[
+  {rig:'rack1600',rentRate:32,rentLimit:50000},
+  {rig:'rack3200',rentRate:96,rentLimit:150000},
+  {rig:'rack6400',rentRate:160,rentLimit:350000}
+];
+function sitePhase(index){
+  const p=phases[index],skillIndex=siteSkills[index];
+  return p?{index,name:p.name,seconds:p.seconds,skillIndex,skill:Tycoon.skills[skillIndex]}:null;
+}
+function estimate(index,a){
+  const skill=a.points[siteSkills[index]],score=a.score;
+  const quality=skill>=3&&(score>=9||skill===4&&score>=8)?2:skill>=2&&score>=7?1:0;
+  const cost=index===0?[100e6,75e6,50e6][quality]:phases[index].price*(3-quality)/200;
+  return {index,id:a.id,line:a.line,name:a.name,version:a.version,skill,score,quality,cost,work:cost/250};
+}
+function siteBlock(s,z){
+  return !siteOpen(s)?'Победи на фестивале':s.room!==3||s.build>=phases.length?'Комплекс готов':
+    s.buildLeft?'Строительство идёт':s.company.project?'Заверши проект или отмени его':
+    s.company.festival.live.id?'Дождись конца эфира':!z.company.tf?'Включи ПК':
+    !s.company.archive.some(a=>a.active)?'Выпусти ИИ для стройки':'';
+}
+function site(s,z=stats(s)){
+  const available=siteOpen(s),index=s.build,desert=s.room===4;
+  const history=s.company?.site?.history||[],running=!!s.buildLeft;
+  const products=available?s.company.archive.filter(a=>a.active):[];
+  const {debt=0,earned=0}=s.company?.site||{};
+  const info=z.company?.site;
+  const debtTF=desert?info?.debtTF||0:z.tf*.25;
+  return {available,index,desert,done:index===phases.length,reason:siteBlock(s,z),
+    running,left:s.buildLeft,phase:sitePhase(index),phases:phases.map((_,i)=>sitePhase(i)),
+    products,history,product:running?products.find(a=>a.id===history[index]?.id)||null:null,
+    debt,debtTF:0,eta:debt?debtTF?debt/debtTF:Infinity:0,rentTF:0,rentIncome:0,...siteRates[0],...info,
+    earned,goal:siteGoal,unlocked:available&&earned>=siteGoal};
+}
+function sitePlan(s,id,z=stats(s)){
+  const a=s.company?.archive.find(a=>a.active&&a.id===id);
+  const reason=siteBlock(s,z)||(!a?'Выбери работающий ИИ':'');
+  if(reason)return {ok:false,reason};
+  const index=s.build,q=estimate(index,a),seconds=phases[index].seconds;
+  const c=s.company,active={...s,buildLeft:seconds,company:{...c,site:{history:[...c.site?.history||[],q]}}};
+  const income=Tycoon.stats(active,z.company.tf).income;
+  return {...q,ok:true,reason:'',seconds,affordable:s.cash>=q.cost,extraEta:q.work/(z.tf*.25),
+    eta:((c.site?.debt||0)+q.work)/(z.tf*.25),before:z.company.income,income};
+}
+// Quote one fully connected rack against today's remaining traffic. Its
+// paid rate applies only after the shared obligation is met.
+function siteUpgrade(s,id,z=stats(s)){
+  if(s.room!==4||!siteOpen(s)||!siteRates.some(t=>t.rig===id))
+    return {ok:false,reason:'Сначала переезжай в пустыню'};
+  const rig=machine(id),watts=spec(rig).watts;
+  rig.line=z.loads.findIndex((n,i)=>!s.tripped[i]&&n+watts<=s.lines[i]);
+  if(rig.line<0)return {ok:false,reason:'Нужна свободная линия'};
+  if(capacity(s)>=rooms[4].limit)return {ok:false,reason:'Нет места для техники'};
+  rig.on=true;rig.wires.fill(true);
+  const book=s.company.site;
+  const future=stats({...s,rigs:[...s.rigs,rig],company:{...s.company,site:{...book,debt:0}}});
+  const {rentRate,rentLimit,rentTF,rentIncome}=future.company.site;
+  return {ok:true,reason:'',tf:future.tf,eta:book.debt/(future.tf*.25),rentRate,rentLimit,rentTF,rentIncome};
+}
+function siteStart(s,arg){
+  if(arg?.index!==s.build||typeof arg?.partner!=='boolean')return 'Выбери этап стройки';
+  const q=sitePlan(s,arg.id);
+  if(!q.ok)return q.reason;
+  if(!arg.partner&&!q.affordable)return 'Не хватает денег';
+  return '';
+}
+function restoreSite(s,raw){
+  if(!siteOpen(s))return;
+  const c=s.company;
+  c.tech=7;
+  const history=[];
+  for(let i=0;i<s.build+Number(s.buildLeft>0);i++){
+    const item=raw?.history?.[i],a=item&&c.archive.find(a=>a.id===item.id&&!a.contract&&!a.sold);
+    if(!a||!a.active&&i===s.build||typeof item.partner!=='boolean')break;
+    history.push({...estimate(i,a),partner:item.partner});
+  }
+  if(s.room===3&&history.length<s.build+Number(s.buildLeft>0)){
+    s.build=history.length;s.buildLeft=0;
+  }
+  if(!history.length&&s.room===3)return;
+  const sum=history.reduce((n,t)=>n+(t.partner?t.work:0),0);
+  const debt=s.room===3?sum:bounded(raw?.debt,0,sum,sum);
+  const earned=s.room===4&&!debt?bounded(raw?.earned,0,1e18):0;
+  c.site={history,debt,earned};
+  if(earned>=siteGoal)c.tech=8;
+}
 function stats(s,offline=false) {
-  let tf=0,watts=0,nodes=0;
+  let tf=0,watts=0,nodes=0,partnerTier=0;
   const loads=s.lines.map(()=>0);
   for(const r of s.rigs) {
     if(!r.on||s.tripped[r.line]) continue;
@@ -199,6 +289,10 @@ function stats(s,offline=false) {
     watts+=p.watts;
     if(r.wires.every(Boolean)){
       tf+=p.tf;
+      if(r.type==='liquid'&&r.units===32){
+        const rank=r.parts.gpu==='gpu6400'?2:r.parts.gpu==='gpu3200'?1:0;
+        partnerTier=Math.max(partnerTier,rank);
+      }
       if(r.type==='pc'&&!p.warning&&parts[r.parts.cpu]?.tier>=4&&p.ram>=64&&parts[r.parts.gpu]?.tf>=110)nodes++;
     }
   }
@@ -240,6 +334,9 @@ function stats(s,offline=false) {
   });
   // Honour signed jobs first. Only the unused capacity goes to new
   // projects. Unused capacity after both campaigns can still be rented.
+  const siteAccount=s.room===4&&siteOpen(s)&&s.company.site;
+  const debtTF=siteAccount?.debt&&!offline?Math.min(tf*.25,Math.max(0,spare)):0;
+  spare-=debtTF;
   const company=s.company&&Tycoon.stats(s,Math.max(0,spare),offline);
   if(company)spare=Math.max(0,spare-company.serving-company.trainingTF);
   if(s.rent){rented+=spare;spare=0}
@@ -253,6 +350,19 @@ function stats(s,offline=false) {
     z.income+=company.income;
     z.serving+=company.serving;
     z.trainingTF+=company.trainingTF;
+  }
+  if(siteAccount){
+    const {debt}=siteAccount,tariff=siteRates[partnerTier];
+    const eta=debt?debtTF?debt/debtTF:Infinity:0;
+    const rentTF=!offline&&!debt?Math.min(z.spare,tariff.rentLimit):0;
+    const rentIncome=rentTF*tariff.rentRate;
+    company.site={...tariff,debtTF,eta,rentTF,rentIncome};
+    if(debtTF)company.boundary=Math.min(company.boundary,eta);
+    z.serving+=debtTF;
+    z.spare-=rentTF;
+    z.rented+=rentTF;
+    z.rentIncome+=rentIncome;
+    z.income+=rentIncome;
   }
   return z;
 }
@@ -293,7 +403,8 @@ function locked(s,item) {
   if(technology(s)<item.gen) {
     if(s.company&&!s.legacy)return ['Выпусти свой первый ИИ','Выпусти обновление или запусти второй ПК',
       'Разрабатывай новый ИИ на двух ПК, пока работает твой сервис',
-      'Заверши городской заказ','Выполни два заказа по стране','Выиграй тендер','Выиграй тендер'][item.gen]||'Откроется в продолжении кампании';
+      'Заверши городской заказ','Выполни два заказа по стране','Выиграй тендер','Выиграй тендер',
+      'Победи на фестивале','Заработай на аренде $300 млн'][item.gen]||'Откроется в продолжении кампании';
     return 'Требуется модель G'+item.gen;
   }
   if(s.room<item.room) return 'Нужно помещение «'+rooms[item.room].name+'»';
@@ -539,7 +650,14 @@ function reason(s,action,arg) {
       const deal=loftDeal(s);
       return deal.reason||(deal.products.some(a=>a.id===arg)?'':'Выбери подходящий выпуск ИИ');
     }
+    case 'siteStart':return siteStart(s,arg);
     case 'move': {
+      if(s.room===3&&siteOpen(s)){
+        if(s.buildLeft)return 'Строительство идёт';
+        if(s.build<phases.length)return 'Назначь ИИ на стройку';
+        if(s.company.festival.live.id)return 'Дождись конца эфира';
+        if(s.company.project)return 'Заверши проект или отмени его';
+      }
       const room=rooms[s.room+1];
       if(!room) return 'Это последний зал';
       if(moveLock(s))return moveReasons[moveLock(s)];
@@ -564,6 +682,7 @@ function tryConnect(s) {
     m.line=line;
     setAllWires(s,m,true);
     m.on=true;
+    m.started=true;
     count++;
   }
   return count;
@@ -747,6 +866,16 @@ function act(s,action,arg) {
       s.cash+=Math.floor(job.price*(1-left/job.seconds));
       break;
     }
+    case 'siteStart':{
+      const c=s.company,a=c.archive.find(a=>a.id===arg.id);
+      const q=estimate(s.build,a);
+      const book=c.site||(c.site={history:[],debt:0,earned:0});
+      book.history.push({...q,partner:arg.partner});
+      if(arg.partner)book.debt+=q.work;
+      else s.cash-=q.cost;
+      s.buildLeft=phases[s.build].seconds;
+      break;
+    }
     case 'sellMove':
     case 'move': {
       if(s.room===3&&s.build<phases.length) {
@@ -808,7 +937,7 @@ function tick(s,seconds,offline=false) {
   let shutdown=false;
   let left=offline?Math.min(awayLimit,seconds):seconds;
   for(const order of s.orders) order.left=Math.max(0,order.left-left);
-  if(s.buildLeft>0) {
+  if(s.buildLeft>0&&!siteOpen(s)) {
     s.buildLeft=Math.max(0,s.buildLeft-left);
     if(!s.buildLeft) s.build++;
   }
@@ -818,6 +947,8 @@ function tick(s,seconds,offline=false) {
     const trainTime=z.speed?Math.max(0,(stopAt-s.progress)/z.speed):Infinity;
     let dt=Math.min(left,trainTime);
     if(z.company?.boundary>0)dt=Math.min(dt,z.company.boundary);
+    const building=!offline&&s.buildLeft>0&&siteOpen(s)&&z.company.tf>0;
+    if(building)dt=Math.min(dt,s.buildLeft);
     if(!offline&&z.speed)dt=Math.min(dt,s.boostLeft||Infinity,s.dataLeft||Infinity);
     for(const [i,q] of z.work.entries())if(q){
       const d=s.deals[i];
@@ -831,6 +962,16 @@ function tick(s,seconds,offline=false) {
     dt=Math.min(dt,thermalTime);
     s.cash+=dt*z.income;
     if(z.company)Tycoon.tick(s,z.company,dt,offline);
+    if(building){
+      s.buildLeft-=dt;
+      if(s.buildLeft<=1e-8){s.buildLeft=0;s.build++}
+    }
+    if(z.company?.site&&!offline){
+      const {debtTF,rentIncome,eta}=z.company.site,book=s.company.site;
+      book.debt=dt>=eta?0:Math.max(0,book.debt-debtTF*dt);
+      book.earned+=rentIncome*dt;
+      if(book.earned>=siteGoal)s.company.tech=8;
+    }
     if(!offline&&z.speed){
       s.boostLeft=Math.max(0,s.boostLeft-dt);
       s.dataLeft=Math.max(0,s.dataLeft-dt);
@@ -957,6 +1098,7 @@ function restore(raw,asCompany=raw?.version===3) {
     s.legacy=raw.version!==3||raw.legacy===true;
     s.legacyShare=s.legacy?(raw.version===3?index(raw.legacyShare,2):2):0;
     s.company=raw.version===3?Tycoon.restore(s,raw.company):Tycoon.create(s);
+    restoreSite(s,raw.company?.site);
   }
   // A v3 cart can contain hardware unlocked exclusively by company progress.
   s.cart=list(raw.cart).filter(id=>valid(id)&&!locked(s,parts[id]));
@@ -965,7 +1107,7 @@ function restore(raw,asCompany=raw?.version===3) {
 }
 const restoreCompany=raw=>restore(raw,true);
 const api={parts,slots,first,cables,hasCable,missingCable,locked,rooms,models,phases,services,jobs,factors,awayLimit,awayFactor,career,
-  newGame,startCompany,restore,restoreCompany,technology,loftDeal,demoDay,demoTry,act,reason,spec,stats,projectTF,tick,grade,sellPrice,deliverySeconds,capacity,canReconnect,cartSummary,pcRecipe};
+  newGame,startCompany,restore,restoreCompany,technology,loftDeal,demoDay,demoTry,site,sitePlan,siteUpgrade,act,reason,spec,stats,projectTF,tick,grade,sellPrice,deliverySeconds,capacity,canReconnect,cartSummary,pcRecipe};
 if(typeof window!=='undefined') window.Rules=api;
 if(typeof module!=='undefined') module.exports=api;
 })();

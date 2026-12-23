@@ -532,7 +532,7 @@ function phaseIndex(left){
 }
 function liveBlock(s,f,tf){
  return !festivalOpen(s)||f.best<2?'Выиграй тендер':s.room<3?'Переезжай в дата-центр':
-   f.live.index===3?'Фестиваль завершён':s.company.project?'Заверши проект или отмени его':!tf?'Включи ПК':'';
+   f.live.index===3?'Фестиваль завершён':s.buildLeft?'Строительство идёт':s.company.project?'Заверши проект или отмени его':!tf?'Включи ПК':'';
 }
 function festival(s,tf){
  const c=s.company,f=c?.festival||newFestival(),{round,bids,best,reward,live}=f;
@@ -591,6 +591,7 @@ function advancePeak(s,q,dt){
  v.left=v.index===3?0:peakTime;
  if(v.index<3)return;
  v.reward=finishFestival(v);
+ if(v.best>.5)s.company.tech=Math.max(7,s.company.tech);
  s.cash+=v.reward;
 }
 function festivalAct(s,key,arg,tf){
@@ -660,6 +661,7 @@ function restoreFestival(s,c,raw){
 // then split the rest across products in proportion to their TF demand.
 function stats(s,tf,offline=false){
  const c=s.company,p=c.project,trend=market(s);
+ const builder=s.buildLeft&&c.site?.history[s.build]?.id;
  const running=p?.stage==='training'&&!(offline&&p.contract);
  const trainingTF=running?tf*(c.tech<0?1:c.share/100):0;
  const eta=running?seconds(p.left,trainingTF):0;
@@ -677,13 +679,14 @@ function stats(s,tf,offline=false){
    const speed=(30+10*a.points[2])/(a.type?1.3:1);
    // The helper works inside the training allocation. Its public endpoint
    // queues incoming requests instead of serving or billing them.
-   const assisting=running&&p.helper===a.id;
+   const building=builder===a.id;
+   const assisting=building||running&&p.helper===a.id;
    const need=assisting?0:demand/speed;
    if(!paused&&a.queue>0)queued+=need;
    const index=c.clients?.slots.findIndex(t=>t?.line===a.line)??-1;
    const client=index>=0&&!eligible(a,index,c.clients.slots[index].tier)?loadFor(a,index,c.clients.slots[index].tier):null;
    requested+=need+(client&&!assisting?client.need:0);
-   return {id:a.id,demand,queue:a.queue,speed,need,assisting,client};
+   return {id:a.id,demand,queue:a.queue,speed,need,assisting,building,client};
  });
  let income=0,serving=0;
  // Backlogs may only drain on spare capacity. Otherwise replaying a large
@@ -930,6 +933,7 @@ function act(s,key,arg,z){
      c.refresh=20;
      break;
    case 'aiNew':case 'aiSign':case 'aiPlanOrder':case 'aiUpdate':
+     if(s.buildLeft&&c.site)return 'Строительство идёт';
      if(c.festival?.live.id)return 'Дождись конца эфира';
      if(p)return 'Заверши текущий проект';
      if((key==='aiSign'||key==='aiPlanOrder')&&!offer)return 'Заказ недоступен';
@@ -953,6 +957,7 @@ function act(s,key,arg,z){
      p.helper=arg||null;
      break;
    case 'aiClose':
+     if(s.buildLeft&&c.site?.history[s.build]?.id===arg)return 'ИИ на стройке';
      if(c.festival?.live.id===arg&&arg)return 'ИИ ведёт эфир';
      if(p?.helper===arg)return 'Сначала освободи помощника';
      if(!product?.active)return 'Сервис уже закрыт';

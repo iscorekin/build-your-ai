@@ -42,6 +42,7 @@ function title(k,ui){
  if(k==='models'&&ui.tab===6)return 'Демо-день';
  if(k==='models'&&ui.tab===7)return 'Большие клиенты';
  if(k==='models'&&ui.tab===8)return 'Битва за фестиваль';
+ if(k==='models'&&ui.tab===9)return 'Стройка века';
  if(k==='models'&&ui.tab===4)return 'Инвестор';
  return apps[k][0];
 }
@@ -105,7 +106,7 @@ function launch(k,s,ui,open,toast){
  const w=windows.get(k);
  restore=w&&w.options&&w.project===s.company.project&&w.stage===s.company.project?.stage?w:null;
  if(k==='home')open('computer');
- else if(k==='studio'||k==='models'||k==='jobs')open('company',k==='studio'?0:k==='jobs'?2:[3,6,7,8].includes(restore?.tab)?restore.tab:1);
+ else if(k==='studio'||k==='models'||k==='jobs')open('company',k==='studio'?0:k==='jobs'?2:[3,6,7,8,9].includes(restore?.tab)?restore.tab:1);
  else open(k,k==='shop'?w?.tab:undefined);
  restore=null;
 }
@@ -128,7 +129,7 @@ function update(s,ui,z,exit){
  }
  setText($('pc-clock'),new Date().toTimeString().slice(0,5));
  setText($('pc-cash'),money(Math.floor(s.cash)));setText($('pc-exit'),'↩  '+exit);
- const status='<small>Silicon OS</small><strong>'+fmt(z.company.tf)+' TF <em>·</em> '+money(z.company.income)+'/с</strong>'+
+ const status='<small>Silicon OS</small><strong>'+fmt(z.company.tf)+' TF <em>·</em> '+money(z.income)+'/с</strong>'+
   '<button data-do="osApp" data-arg="studio">'+icon('studio')+'<span>AI Studio<br><b>'+progress+'</b></span>›</button>'+
   (s.orders.length?'<button data-do="osApp" data-arg="shipments">'+icon('shipments')+'<span>Доставка<br><b>'+(ready?'Можно забрать · '+ready:time(Math.min(...s.orders.map(o=>o.left))))+'</b></span>›</button>':'');
  if($('pc-status').dataset.html!==status){$('pc-status').innerHTML=status;$('pc-status').dataset.html=status}
