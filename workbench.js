@@ -12,11 +12,14 @@ const plans=['Объяснять по шагам','Отвечать коротк
 const same=(p,points)=>p.points.every((n,i)=>n===points[i]);
 const picked=p=>p.styleChosen||!same(p,firstStyles[1]);
 const wrap=(a,b,kind='')=>'<div class="wb '+kind+'">'+split(a,b)+'</div>';
-function badge(s,p,edit=false){
+function badge(s,p,edit=false,old=null){
  const own=s.company.tech<0?'Твой первый ИИ':'Твой ИИ';
- const label=p.contract?'Заказ · '+esc(p.contract.client):own;
- const name=p.contract?'Разовая оплата '+money(p.contract.payout):esc(p.name)+(p.version?' '+version(p):'');
- return '<div class="wb-owner">'+face(p.icon)+'<div><span>'+label+'</span><b>'+name+'</b></div>'+
+ const future=s.company.tech>=0&&T.profession(p),past=old&&T.profession(old);
+ const changed=past&&past.index!==future.index;
+ const label=future?'Профессия · '+(changed?esc(past.role)+' → ':'')+esc(future.role):
+   p.contract?'Заказ · '+esc(p.contract.client):own;
+ const name=p.contract?'Разовая оплата '+money(p.contract.payout):'<bdi>'+esc(p.name)+'</bdi>'+(p.version?' '+version(p):'');
+ return '<div class="wb-owner">'+face(p.icon)+'<div><span'+(future?' class="wb-career"':'')+'>'+label+'</span><b>'+name+'</b></div>'+
    (edit?button('Изменить','aiConcept','','ai-link'):'')+'</div>';
 }
 // The reply is derived from remaining work, including on a restored save.
@@ -152,7 +155,7 @@ function render(s,ui,z){
  const intro=p.contract?note(esc(p.contract.task)+' · '+esc(T.audiences[p.audience])):
    c.tech>=0?note(esc(T.types[p.type])+' для '+audienceGenitive[p.audience]+' · '+esc(T.topics[p.topic])):'';
  const speedWarning=editing&&!p.contract&&p.points[2]===4;
- const left=badge(s,p,editing&&!p.contract)+(old?'':intro)+dialog(p,v,false,c.tech<0&&p.stage==='training')+
+ const left=badge(s,p,editing&&!p.contract,old)+(old?'':intro)+dialog(p,v,false,c.tech<0&&p.stage==='training')+
    (editing&&old?compare(s,p,old,v,z.company.tf):editing&&v.insight?note(esc(v.insight),'ai-market'):'')+
    (speedWarning?note('На полной скорости спрос падает на треть.','wb-hint'):
     feedback&&(editing||p.stage==='ready')?note(feedback.bonus?(editing&&old.active&&z.company.tf?'Новые клиенты в расчёт не входят.':'Друзья тоже заплатят за ответы.'):

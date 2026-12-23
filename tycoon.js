@@ -60,7 +60,12 @@ const roleOf=a=>a.points.indexOf(Math.max(...a.points));
 const assigned=(c,p)=>p?.helper?c.archive.find(a=>a.id===p.helper&&!a.contract):null;
 const role=(c,p)=>{const a=assigned(c,p);return a?roleOf(a):-1};
 const scale=(c,p)=>role(c,p)===2?.65:1;
-const details=a=>({id:a.id,name:a.name,version:a.version,icon:a.icon,...D.roles[roleOf(a)]});
+function profession(p){
+ if(!p||p.contract)return null;
+ const index=roleOf(p);
+ return {index,...D.roles[index]};
+}
+const details=a=>({id:a.id,name:a.name,version:a.version,icon:a.icon,...profession(a)});
 const conflict=(a,p)=>p.contract&&roleOf(a)===1?'Только для своих продуктов':'';
 function helper(p,s){
  const a=assigned(s.company,p);
@@ -281,18 +286,50 @@ function tick(s,z,dt,offline=false){
    if(p.left<1e-7){p.left=0;p.stage='ready'}
  }
 }
-function publish(s,p){
- const c=s.company,b=p.contract,prev=recent(c,p);
- const result=evaluate(c,p),{score,insight}=result;
- const accepted=b&&score>=b.min&&(!b.limit||p.due>0);
- const payout=b?(accepted?b.payout:0):c.tech<0?50:0;
+const promotion=1.4;
+function launchUsers(s,p,score,prev){
+ if(p.contract)return 0;
+ const c=s.company,count=p.id?p.id-1:c.count;
  const hype=p.choice==='sponsor'?1.5:p.choice==='viral'?1.15:1;
  // A poor launch loses repeat visitors even when its hardware is fast.
  const depth=Math.min(1,(p.points[0]+p.points[1])/3);
  const retention=depth*(score<=6?(score/8)**3:1);
  const inherited=prev?Math.max(0,prev.users-(feedback(s,prev)?.bonus||0))*.35:0;
- const base=Math.max(1,Math.min(220,Math.round(((16+score*3.4)*(1+Math.min(1.2,c.count*.1))*hype+inherited)*retention)));
- const users=b?0:Math.round(base*(role(c,p)===1?1.4:1))+(feedback(s,p)?.bonus||0);
+ const base=Math.max(1,Math.min(220,Math.round(((16+score*3.4)*(1+Math.min(1.2,count*.1))*hype+inherited)*retention)));
+ return Math.round(base*(role(c,p)===1?promotion:1))+(feedback(s,p)?.bonus||0);
+}
+// Compare the same allocation, queues and market at the instant training
+// begins. Later events and changes in power cannot be inferred from a save.
+function team(s,p,tf,helperId=p.helper){
+ const c=s.company,archived=!!p.id,drafting=!archived&&p.stage==='draft';
+ const candidate=assigned(c,drafting?{helper:helperId}:p);
+ const selected=candidate&&(!drafting||c.count>=2&&candidate.active&&!conflict(candidate,p))?details(candidate):null;
+ const prev=p.version&&c.archive.find(a=>!a.contract&&a.line===p.line&&a.version===p.version-1);
+ function outcome(id){
+   const project={...p,helper:id};
+   const {score,defect}=evaluate(c,project);
+   const z=drafting?stats({company:{...c,project:{...project,stage:'training',left:work(c,project)}}},tf):null;
+   return {income:z?.income??null,eta:z?.eta??null,score,defect,users:launchUsers(s,project,score,prev)};
+ }
+ const before=outcome(null),after=selected?outcome(selected.id):{...before};
+ if(archived){
+   after.score=p.score;
+   after.users=p.users;
+   if(selected?.index===1){
+     // Recover the integer audience before the multiplier, even for older
+     // formulas. Reader referrals were added after marketing, never scaled.
+     const extra=feedback(s,p)?.bonus||0;
+     before.users=Math.round((p.users-extra)/promotion)+extra;
+   }else if(selected?.index!==0)before.users=p.users;
+ }
+ return {before,after,helper:selected};
+}
+function publish(s,p){
+ const c=s.company,b=p.contract,prev=recent(c,p);
+ const result=evaluate(c,p),{score,insight}=result;
+ const accepted=b&&score>=b.min&&(!b.limit||p.due>0);
+ const payout=b?(accepted?b.payout:0):c.tech<0?50:0;
+ const users=launchUsers(s,p,score,prev);
  const reviews=reviewsFor(s,p,result);
  if(prev)prev.active=false;
  c.archive.unshift({...p,id:++c.count,edition:32,score,reviews,insight,payout,users,age:0,active:!b,queue:prev?.queue||0});
@@ -469,7 +506,7 @@ function restore(s,raw){
  if(!c.project&&c.tech<0)c.project=draft(c);
  return c;
 }
-const api={...D,rates,create,restore,request,feedback,helper,helpers,compare,preview,quote,market,event,stats,tick,act};
+const api={...D,rates,create,restore,request,feedback,helper,helpers,profession,team,compare,preview,quote,market,event,stats,tick,act};
 if(typeof window!=='undefined')window.Tycoon=api;
 if(typeof module!=='undefined')module.exports=api;
 })();

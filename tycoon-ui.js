@@ -2,7 +2,7 @@
 'use strict';
 const T=Tycoon,{money,time,fmt}=SiliconGuide;
 const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-const button=(label,key,arg='',cls='',hint='')=>'<button class="'+cls+'" data-do="'+key+'" data-arg="'+esc(arg)+'"'+(hint?' aria-label="'+esc(hint)+'"':'')+'>'+label+'</button>';
+const button=(label,key,arg='',cls='',hint='',disabled=false)=>'<button'+(disabled?' disabled':'')+' class="'+cls+'" data-do="'+key+'" data-arg="'+esc(arg)+'"'+(hint?' aria-label="'+esc(hint)+'"':'')+'>'+label+'</button>';
 const primary=(text,key,arg)=>button(text,key,arg,'prime');
 const note=(text,cls='')=>'<div class="ai-note '+cls+'">'+text+'</div>';
 const actions=(...buttons)=>'<div class="ai-buttons">'+buttons.join('')+'</div>';
@@ -50,38 +50,77 @@ function contract(p,v){
   (warning?'<br>'+esc(warning):''),warning?'ai-warn':'ai-good');
 }
 const power=(s,z)=>s.legacy&&z.tf&&s.legacyShare===2?button('Разделить мощность','aiLegacyShare',1):button('Включить компьютер','desk');
+// Training suspends the helper's service, but its share of the PC can go
+// to other products. Compare the whole company's income at the same load.
+function teamEffect(team,report=false){
+ const {before:a,after:b,helper:h}=team;
+ if(h.index===0){
+  const score=a.score===b.score?b.score+'/10':a.score+' → '+b.score+'/10';
+  const fixed=a.defect&&!b.defect;
+  if(report)return (fixed?'«Нашёл ошибку!»':'«Всё проверил!»')+' · '+score;
+  return (fixed?'Без ошибки · ':a.score===b.score?'Уже максимум · ':'Оценка · ')+score;
+ }
+ if(h.index===1){
+  const extra=b.users-a.users;
+  return (report?'«Рассказал всем!» · ':'')+'Аудитория '+(report?'':'≈ ')+'+'+extra;
+ }
+ if(report)return '«Уже готово!» · −35% работы';
+ if(!Number.isFinite(a.eta)||fmt(a.eta)===fmt(b.eta))return '−35% работы';
+ return 'Обучение · '+fmt(a.eta)+' → '+fmt(b.eta)+' с';
+}
 function roster(s,p,z){
- const list=T.helpers(s,z.company.tf);
- const baseline=T.preview(s,{...p,helper:null},z.company.tf);
+ const tf=z.company.tf,list=T.helpers(s,tf);
+ const base=T.team(s,p,tf,null).before;
+ const heading=!p.contract?'Кого позвать из своих ИИ?':p.contract.limit&&!p.due?'Срок истёк':
+   'Нужно '+p.contract.min+'/10'+(p.contract.limit?' · осталось '+time(p.due):' · без срока');
  return '<div class="ai-roster">'+
-  '<div class="ai-team-head"><div>'+title('Команда проекта')+
-    note('Пока ИИ помогает, его сервис не зарабатывает. Запросы встанут в очередь.')+'</div>'+
+  '<div class="ai-team-head"><div>'+title(heading)+
+    note('Сервис помощника на паузе, запросы ждут. Справа — прогноз дохода компании на старте обучения.')+'</div>'+
     button('Назад','aiProject')+'</div>'+
   '<div class="ai-candidate">'+icon('terminal')+'<div><b>Без помощника</b>'+
-    note('Все сервисы работают')+'</div>'+note(time(baseline.eta))+
+    note('Все сервисы работают')+'</div><div class="ai-team-pay"><b>'+earnings(base)+'</b>'+note('Обучение · '+(Number.isFinite(base.eta)?fmt(base.eta)+' с':'—'))+'</div>'+
     button(p.helper?'Снять':'Оставить','aiHelper',0,p.helper?'':'ai-on')+'</div>'+
   list.map(h=>{
    const selected=h.id===p.helper;
-   return '<div class="ai-candidate">'+face(h.icon)+'<div><b>'+esc(h.name)+' · '+version(h)+'</b>'+
-    note(esc(h.role)+' · '+esc(h.effect),'ai-good')+(h.warning?note(esc(h.warning),'ai-warn'):'')+'</div>'+
-    '<div>'+note('−'+money(h.income)+'/с','ai-warn')+note('Обучение · '+time(h.eta))+'</div>'+
-    button(selected?'В команде':'Выбрать','aiHelper',h.id,selected?'ai-on':'')+'</div>';
+   const team=T.team(s,p,tf,h.id),allowed=!!team.helper;
+   const {before:a,after:b}=team;
+   const pay=allowed?'<b>'+earnings(a)+' → '+earnings(b)+'</b>':'—';
+   const pick=button(selected?'В команде':'Выбрать','aiHelper',h.id,selected?'ai-on':'','',!allowed);
+   return '<div class="ai-candidate">'+face(h.icon)+'<div><b><bdi>'+esc(h.name)+'</bdi> '+version(h)+'</b> · '+esc(h.role)+
+    note(allowed?teamEffect(team):esc(h.warning),allowed?'ai-good':'ai-warn')+'</div>'+
+    '<div class="ai-team-pay">'+pay+'</div>'+pick+'</div>';
   }).join('')+(list.length?'':note('Выпусти свой ИИ, чтобы взять его в команду.'))+'</div>';
+}
+// One sample per role is enough to preview the effect. The player picks a
+// specific release from the list, including one with a lower revenue cost.
+function invitation(s,p,tf){
+ const jobs=new Set();
+ let example;
+ for(const a of s.company.archive){
+  if(!a.active)continue;
+  const {index}=T.profession(a);
+  if(jobs.has(index))continue;
+  jobs.add(index);
+  const team=T.team(s,p,tf,a.id);
+  if(!team.helper)continue;
+  if(!example)example=team;
+  if(index!==0||team.after.score!==team.before.score||team.before.defect){example=team;break}
+ }
+ if(!example)return jobs.size?button(icon('terminal')+'<span>Свои ИИ<small>Маркетологи не берут заказы</small></span>','aiTeam','','ai-team'):'';
+ return button(face(example.helper.icon)+'<span>Позвать свой ИИ<small>'+esc(example.helper.role)+' · '+
+   teamEffect(example)+'</small></span>','aiTeam','','ai-team');
 }
 function teammate(s,p,z){
  const draft=p.stage==='draft';
- if(!p.helper){
-  if(!draft||s.company.count<2||!s.company.archive.some(a=>a.active))return '';
-  return button('<span class="ai-duo">'+face(2)+face(0)+'</span>Позвать ИИ','aiTeam','','ai-team');
- }
- const h=T.helper(p,s);
+ if(!p.helper)return draft&&s.company.count>=2?invitation(s,p,z.company.tf):'';
+ const team=T.team(s,p,z.company.tf),h=team.helper;
  if(!h)return '';
+ const who='<bdi>'+esc(h.name)+'</bdi> '+version(h);
+ if(draft)return button(face(h.icon)+'<span><b>Помогает '+who+'</b><small>'+teamEffect(team)+'</small></span>','aiTeam','','ai-team ai-helper');
  const stream=z.company.streams.find(k=>k.id===h.id);
- const summary=esc(h.role)+' · '+esc(h.name);
- if(draft)return button(face(h.icon)+'<span>'+summary+'<small>'+esc(h.effect)+'</small></span>','aiTeam','','ai-team ai-helper');
  const working=p.stage==='training'&&stream?.assisting;
- return '<div class="ai-helper">'+face(h.icon)+'<div>'+summary+
-  note(working?'Сервис на паузе · Очередь '+fmt(stream.queue,0):esc(h.effect))+'</div></div>';
+ const result=working?'Сервис на паузе · Очередь '+fmt(stream.queue,0):teamEffect(team,!!p.id);
+ return '<div class="ai-helper">'+face(h.icon)+'<div><b>'+who+'</b> · '+esc(h.role)+note(result)+'</div></div>';
 }
 const own=c=>c.archive.filter(p=>!p.contract);
 const live=c=>own(c).filter(p=>p.active);
@@ -89,7 +128,7 @@ const unlocked=c=>own(c).length>=2;
 const rate=p=>T.rates[p.audience];
 const earnings=q=>money(q.income)+'/с';
 const name=p=>esc(p.name)+' '+version(p);
-const chip=(p,text)=>'<div class="ai-mascot">'+face(p.icon)+'<div>'+title(text)+note(term(p))+'</div></div>';
+const chip=(p,text,detail=term(p))=>'<div class="ai-mascot">'+face(p.icon)+'<div>'+title(text)+note(detail)+'</div></div>';
 function clearing(streams){
  const a=SiliconGuide.traffic(streams);
  if(a.backlog<=.05)return;
@@ -159,7 +198,7 @@ function dealGoal(s,z,p,update,alternatives,boost){
  const invitation='Лофт за ИИ и '+dollars(d.cost);
  const cash='Ещё '+dollars(d.missing);
  const label=needNew?'Выпусти ещё один ИИ. Один останется у тебя.':
-   needUpdate?'Обнови ИИ по просьбе пользователя до 8/10.':
+   needUpdate?'Выполни просьбу · нужно от 8/10.':
    d.missing?'ИИ подходит! Выпусти ещё один, чтобы быстрее накопить.':
    'Инвестор внесёт '+dollars(d.credit)+' за один твой ИИ.';
  const progress='<div class="ai-goal">'+note(label)+
@@ -271,7 +310,9 @@ function report(s,ui,z,p){
  const reviews='<div class="ai-score"><strong>'+fmt(p.score)+'<small>/10</small></strong>'+
   (record?'Рекорд '+record+'/10':'Отзывы')+'</div><div class="ai-reviews">'+reaction+next+'</div>';
  const bonus=!p.contract&&p.payout?note('+'+money(p.payout)+' за первый выпуск','ai-market'):'';
- const left=chip(p,heading)+bonus+reviews+(bonus||feedback?'':note(esc(p.insight),'ai-market'))+teammate(s,p,z);
+ const role=p.id>1&&T.profession(p);
+ const detail=role?version(p)+' · '+esc(T.audiences[p.audience])+' · '+esc(role.role):term(p);
+ const left=chip(p,heading,detail)+bonus+reviews+(bonus||feedback||p.helper?'':note(esc(p.insight),'ai-market'))+teammate(s,p,z);
  let right;
  if(p.contract){
   right=title(p.payout?'Заказ принят':'Заказ не принят')+(p.payout?
@@ -314,7 +355,7 @@ function home(s,ui,z){
  const c=s.company,items=live(c),streams=new Map(z.company.streams.map(q=>[q.id,q]));
  const products=items.map(p=>{
   const q=streams.get(p.id);
-  return button(face(p.icon)+'<span><b>'+name(p)+'</b><small>'+esc(T.audiences[p.audience])+' · '+esc(T.topics[p.topic])+'</small></span>'+
+  return button(face(p.icon)+'<span><b>'+name(p)+'</b><small>'+esc(T.audiences[p.audience])+' · '+esc(c.count>=2?T.profession(p).role:T.topics[p.topic])+'</small></span>'+
     '<strong>'+ (q.assisting?'В команде':earnings(q))+'<small>Отчёт ›</small></strong>','aiReport',p.id,'ai-product');
  }).join('');
  const drain=!c.project&&clearing(z.company.streams);

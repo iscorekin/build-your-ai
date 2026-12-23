@@ -141,20 +141,25 @@
  color:#123148;background:#6cf5ce;border-color:#0b2133;box-shadow:0 3px #0c8379,inset 0 2px #e0fff2;
  padding:.25em .55em;gap:.65em
 }
-.ai-duo,.ai-helper,.ai-team-head{display:flex;align-items:center;gap:.6em}
+.ai-helper,.ai-team-head{display:flex;align-items:center;gap:.6em}
 .ai-team .ai-face,.ai-helper .ai-face{width:2.35em;height:2.35em}
-.ai-duo .ai-face:first-child{transform:rotate(-10deg)}
-.ai-duo .ai-face:last-child{margin-left:-1.3em;transform:rotate(9deg)}
+#panel.company .ai-team>span,.ai-helper>div{min-width:0;overflow-wrap:anywhere}
+.ai-team small{display:block;font-size:.92em;font-weight:520}
+.ai-helper .ai-note{color:var(--sea)}
+.ai-team-pay{text-align:center;font-variant-numeric:tabular-nums}
+.ai-team-pay b{font-weight:650}
+#panel.company .ai-candidate button:disabled{background:#d0c9ba;box-shadow:none;opacity:.65;cursor:default}
+.ai-team>svg{flex:none;width:2.2em;height:2.2em}
 .ai-helper{font-size:.92em;line-height:1.15}
 .ai-helper small{display:block;font-weight:500;margin-top:.2em}
 .ai-team-head{background:var(--glass);padding:var(--gap) var(--edge);color:#fff;justify-content:space-between}
 .ai-team-head .ai-note{color:#cfedff;margin-top:.35em;max-width:62ch}
 #panel.company .ai-team-head button{color:var(--ink);flex:none}
-.ai-candidate{display:grid;grid-template-columns:3.3em minmax(0,1fr) 10.7em 7em;gap:var(--gap);align-items:center;padding:var(--gap) var(--edge);border-bottom:1px solid #14324830}
+.ai-candidate{display:grid;grid-template-columns:3.3em minmax(0,1fr) 12em 7em;gap:var(--gap);align-items:center;padding:var(--gap) var(--edge);border-bottom:1px solid #14324830}
 .ai-candidate svg{width:3.3em;height:3.3em}
 .ai-roster>.ai-note{padding:var(--edge)}
 @media(max-width:655px),(max-height:369px){
- .ai-candidate{grid-template-columns:2.55em minmax(0,1fr) 9em 6.7em}
+ .ai-candidate{grid-template-columns:2.55em minmax(0,1fr) 10.5em 6.7em}
  .ai-candidate svg{width:2.55em;height:2.55em}
  .ai-monitor:has(.ai-helper,.ai-team){gap:5px}
  .ai-monitor:has(.ai-helper,.ai-team) .ai-dialog{gap:.28em}
@@ -298,4 +303,19 @@
  .ai-home .ai-monitor:has(.ai-product:nth-of-type(2)+.ai-link){gap:5px;padding:7px 9px}
  #panel.company .ai-home .ai-monitor:has(.ai-product:nth-of-type(2)+.ai-link) .ai-product{padding:5px;min-height:3.5em}
  .ai-home .ai-monitor:has(.ai-product:nth-of-type(2)+.ai-link) .ai-face{width:2.25em;height:2.25em}
+}
+
+@media(max-height:450px),(max-width:655px){
+ .ai-candidate,.ai-team-head{padding:7px 10px;gap:8px}
+ .ai-team-head .ai-note{margin-top:2px}
+ .ai-launch:has(.ai-helper) .ai-monitor{gap:5px}
+ .ai-launch .ai-helper{padding-top:.3em;border-top:1px solid #fff3}
+}
+@media(max-height:355px),(max-width:655px){
+ .ai-team-head,.ai-candidate{padding:5px 8px;gap:5px}
+ .ai-candidate .ai-note,.ai-team-head .ai-note{line-height:1.14}
+ .ai-team-head .ai-title{font-size:1.07em}
+ .ai-candidate{line-height:1.15}
+ #panel.company .ai-candidate button{min-height:33px}
+ .ai-launch .ai-helper{font-size:.94em}
 }

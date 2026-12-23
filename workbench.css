@@ -111,3 +111,19 @@
 .wb-delta .ai-throughput strong{display:block;color:#80f4d8}
 .wb-first .wb-talk .ai-reply{transition:background-color .3s,color .3s}
 @media(prefers-reduced-motion:reduce){.wb-first .wb-talk .ai-reply{transition:none}}
+
+.wb-owner .wb-career{color:#ffda87;font-weight:610;line-height:1.14}
+@media(max-height:450px),(max-width:655px){
+ .wb:has(.ai-team) .ai-monitor{gap:4px;padding:7px 10px}
+ .wb:has(.ai-team) .wb-owner .ai-face{width:2.35em;height:2.35em}
+ .wb:has(.ai-team) .wb-owner b{margin-top:0}
+ .wb:has(.ai-team) :is(.wb-owner,.ai-helper) b{display:flex;white-space:nowrap;gap:.25em;align-items:baseline;justify-content:center}
+ .wb:has(.ai-team) .wb-owner b{justify-content:flex-start}
+ .wb:has(.ai-team) bdi{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
+@media(max-height:355px),(max-width:655px){
+ .wb:has(.ai-team) .ai-monitor{gap:3px;padding:6px 8px}
+ .wb:has(.ai-team) .ai-monitor .ai-dialog{gap:3px}
+ .wb:has(.ai-team) .ai-monitor .wb-talk :is(.ai-ask,.ai-reply){padding:.3em .48em;line-height:1.16}
+ #panel.company .wb .ai-team{min-height:35px}
+}
