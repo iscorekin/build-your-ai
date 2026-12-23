@@ -46,7 +46,7 @@ function concept(s,p,v){
  const name='<label for="aiName">Имя твоего ИИ</label><input id="aiName" type="text" autocomplete="off" maxlength="24" value="'+esc(p.name)+'">'+
    actions(...T.icons.map((n,i)=>button(face(i),'aiIcon',i,'ai-icon'+(p.icon===i?' ai-on':''),n)));
  const who=blocked?title(first?'Помощник для студентов':'Новая версия '+version(p))+
-  note(first?'Студенты платят за каждый ответ.':'Аудитория останется с тобой. Новая версия заменит прошлую.'):
+  note(first?'Студенты платят за каждый ответ.':'Новая версия заменит прошлую. Часть клиентов останется.'):
   '<div class="wb-design">'+note('Кому помогаем?')+choice(T.audiences,p.audience,'aiAudience')+
     note('Что создаём?')+choice(T.types,p.type,'aiType')+
     note('На какую тему?')+choice(T.topics,p.topic,'aiTopic')+'</div>';
@@ -84,15 +84,26 @@ function progress(s,p,z,v){
    actions(...[25,50,75,100].map(n=>button(n+'%','aiShare',n,n===s.company.share?'ai-on':'')))+
    note(income);
 }
-function ready(s,p,z,v){
+function verdict(p,old,v,feedback){
+ if(!old)return '';
+ const drop=v.score<old.score;
+ const grade='<b class="'+(drop?'ai-warn':'')+'">'+old.score+' → '+v.score+'/10</b>';
+ const fix=feedback&&same(p,recipes[feedback.mode])&&v.defect;
+ const status=feedback?.met?(feedback.bonus?'+'+feedback.bonus+' пользователей':'Просьба выполнена'):
+  fix?esc(feedback.hint):
+  v.score<=6?'Ответ отпугнёт людей':feedback?'Просьба не выполнена':'Оценка';
+ return '<div class="wb-verdict" aria-live="polite" data-met="'+(feedback?.met?'yes':'no')+'">'+
+   '<strong>'+status+'</strong>'+grade+'</div>';
+}
+function ready(s,p,z,v,old,feedback){
  const first=s.company.tech<0;
  const offer=p.contract;
- let out=title(offer?'Проверка заказа':'Проверь ответ')+contract(p,v);
+ let out=title(offer?'Проверка заказа':'Проверь ответ')+contract(p,v)+verdict(p,old,v,feedback);
  if(v.defect)out+=note(esc(v.defect)+' · −1 балл','ai-warn')+
    (z.company.tf?button('Исправить · +'+time(v.fixTime),'aiFix'):power(s,z));
- else if(!first&&!offer)out+=note('Проверка пройдена','ai-good');
+ else if(!first&&!offer&&!old)out+=note('Проверка пройдена','ai-good');
  if(!offer)out+=note(first?'За первый выпуск получишь $50. ИИ останется твоим и начнёт зарабатывать на ответах.':
-   p.version?'Эта версия заменит прошлую и сохранит её клиентов.':'ИИ останется твоим. Клиенты будут платить за ответы.');
+   p.version?'Часть клиентов перейдёт на новую версию. Платят только за ответы.':'ИИ останется твоим. Клиенты будут платить за ответы.');
  else out+=note(offer.limit&&!p.due||v.score<offer.min?'При сдаче сейчас оплаты не будет.':'Клиент забирает ИИ. Оплата один раз при сдаче.');
  return out+primary(offer?'Сдать заказ':p.version?'Выпустить обновление':'Выпустить для '+audienceGenitive[p.audience],'aiRelease');
 }
@@ -109,15 +120,17 @@ function compare(s,p,old,v,tf){
  return '<div class="wb-delta"><div class="ai-latency">Время ответа · '+latency(current.ms)+' → '+latency(v.ms)+'</div>'+
    (effect?'<div class="ai-throughput">'+effect+'</div>':'')+'</div>';
 }
-function draft(s,ui,p,z,v,old){
- const feedback=old?'<div class="ai-feedback"><b>Отзыв о '+version(old)+'</b> '+esc(old.reviews[1])+'</div>':'';
- const notice=p.contract?contract(p,v):feedback||title('Как будет отвечать ИИ?');
+function draft(s,ui,p,z,v,old,feedback){
+ const review=feedback?'<div class="ai-feedback"><b>'+esc(feedback.name)+' · '+version(old)+'</b> '+esc(feedback.text)+'</div>':'';
+ const notice=p.contract?contract(p,v):review||title('Как будет отвечать ИИ?');
  const presets='<div class="wb-modes">'+recipes.map((points,i)=>
    button(modes[i],'aiWizardMode',i,same(p,points)?'ai-on':'')).join('')+'</div>';
  const manual=ui.aiManual;
- return notice+(manual?note('6 очков на всё. Коснись деления, чтобы перенести очки.')+
-    '<div class="ai-mix">'+allocation(p)+'</div>':presets)+
-   button(manual?'К стилям ответа':'Настроить вручную','aiWizardManual','','ai-link')+train(s,z,v);
+ const finetune=button(manual?'К стилям ответа':'Настроить вручную','aiWizardManual','','ai-link');
+ const choose=manual?(old?'':note('6 очков на всё. Коснись деления, чтобы перенести очки.'))+
+    '<div class="ai-mix">'+allocation(p)+'</div>':presets;
+ return notice+choose+verdict(p,old,v,feedback)+(old?
+  '<div class="wb-update">'+finetune+train(s,z,v)+'</div>':finetune+train(s,z,v));
 }
 function render(s,ui,z){
  const c=s.company,p=c.project,editing=p.stage==='draft',v=T.preview(s,p,z.company.tf);
@@ -125,22 +138,27 @@ function render(s,ui,z){
  if(editing&&ui.aiConcept&&!p.contract)return concept(s,p,v);
  if(editing&&c.tech<0)return first(s,p,z,v);
  const old=p.version&&c.archive.find(a=>a.line===p.line&&a.version===p.version-1);
+ const feedback=old&&T.feedback(s,p);
  const intro=p.contract?note(esc(p.contract.task)+' · '+esc(T.audiences[p.audience])):
    c.tech>=0?note(esc(T.types[p.type])+' для '+audienceGenitive[p.audience]+' · '+esc(T.topics[p.topic])):'';
- const left=badge(s,p,editing&&!p.contract)+intro+dialog(p,v)+
-   (editing&&old?compare(s,p,old,v,z.company.tf):editing&&v.insight?note(esc(v.insight),'ai-market'):'')+teammate(s,p,z);
+ const speedWarning=editing&&!p.contract&&p.points[2]===4;
+ const left=badge(s,p,editing&&!p.contract)+(old?'':intro)+dialog(p,v)+
+   (editing&&old?compare(s,p,old,v,z.company.tf):editing&&v.insight?note(esc(v.insight),'ai-market'):'')+
+   (speedWarning?note('На полной скорости спрос падает на треть.','wb-hint'):
+    feedback&&(editing||p.stage==='ready')?note(feedback.bonus?'Друзья тоже заплатят за ответы.':
+     same(p,recipes[feedback.mode])&&v.defect?'Просьба выполнена частично.':esc(feedback.hint),'wb-hint'):'')+teammate(s,p,z);
  let right;
  if(ui.aiCancel&&c.tech>=0){
    right=title('Отменить проект?')+note(p.contract?'Клиент уйдёт без оплаты.':'Прогресс разработки пропадёт. Твои сервисы останутся.')+
      actions(primary('Продолжить','aiKeep'),button('Отменить','aiCancel','','danger'));
  }else{
-   if(editing)right=draft(s,ui,p,z,v,old);
+   if(editing)right=draft(s,ui,p,z,v,old,feedback);
    else if(p.stage==='training')right=progress(s,p,z,v);
    else if(p.stage==='event'){
      const e=T.event(s,z.company.tf);
      right=title(esc(e.title))+note(esc(e.description))+
        e.options.map((o,i)=>button(esc(o.text),'aiEvent',o.key,i?'':'prime')).join('');
-   }else right=ready(s,p,z,v);
+   }else right=ready(s,p,z,v,old,feedback);
    if(c.tech>=0&&!(editing&&ui.aiManual))right+=button('Отменить проект','aiConfirm','','ai-link wb-cancel');
  }
  return wrap(left,right,c.tech<0?'wb-first':'wb-project');

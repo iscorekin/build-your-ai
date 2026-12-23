@@ -83,7 +83,6 @@ function teammate(s,p,z){
  return '<div class="ai-helper">'+face(h.icon)+'<div>'+summary+
   note(working?'Сервис на паузе · Очередь '+fmt(stream.queue,0):esc(h.effect))+'</div></div>';
 }
-const critics=[['Маша','Лёша','Соня'],['Макс','Даша','Сэм'],['Лев','Ника','Ян']];
 const own=c=>c.archive.filter(p=>!p.contract);
 const live=c=>own(c).filter(p=>p.active);
 const unlocked=c=>own(c).length>=2;
@@ -115,6 +114,34 @@ function upgrade(s,z){
  return '<div class="ai-next">'+note('Видеокарта Вектор 4 · <b>'+gain+'</b>. Забери у ворот и замени карту в ПК.')+
    primary('Ускорить ПК за '+money(gpu.price),'vector')+'</div>';
 }
+// Price just one working machine. Compare paid replies at today's demand,
+// ignoring the transient backlog after training and any paused endpoints.
+function boostPC(s,z){
+ const loft=Rules.rooms[1].price;
+ if(s.room||s.cash>=loft||s.cart.length||s.orders.length||s.company.project||s.temp>30||
+    z.company.streams.length<2||!z.company.streams.some(q=>q.demand>q.served+.05))return;
+ const pcs=s.rigs.map((r,index)=>({r,index,tf:Rules.spec(r).tf}))
+  .filter(({r})=>r.type==='pc'&&r.on&&r.wires.every(Boolean)&&!s.tripped[r.line]).sort((a,b)=>a.tf-b.tf);
+ if(pcs.length<2)return;
+ const steady={...s,company:{...s.company,archive:s.company.archive.map(a=>a.queue?{...a,queue:0}:a)}};
+ const now=Rules.stats(steady);
+ for(const {r,index} of pcs){
+  const ids=SiliconGuide.boostParts(s,r);
+  if(!ids.length)continue;
+  const cart=ids.filter(id=>!s.bag.includes(id));
+  const quote=Rules.cartSummary({...s,cart});
+  if(cart.length&&quote.problem)continue;
+  const parts={...r.parts};
+  for(const id of ids)parts[Rules.parts[id].slot]=id;
+  const rigs=s.rigs.slice();
+  rigs[index]={...r,parts};
+  const after=Rules.stats({...steady,rigs});
+  if(after.loads[r.line]>s.lines[r.line]||after.watts>after.cooling||after.company.income<=now.company.income)continue;
+  // Reaching the loft sooner by saving up is a better goal than buying.
+  if((loft-s.cash+quote.total)/after.income+quote.seconds>=(loft-s.cash)/now.income)continue;
+  return {index,ids,cart,price:quote.total,tf:after.tf,from:earnings(now.company),to:earnings(after.company)};
+ }
+}
 function goal(s,z,p,home=false){
  const c=s.company;
  if(c.project){
@@ -129,10 +156,20 @@ function goal(s,z,p,home=false){
  if(home&&unfinished>=0)return primary('Открыть ПК №'+(unfinished+1),'select',unfinished)+button(update,'aiUpdate',p.id);
  const single=!unlocked(c),power=single&&upgrade(s,z);
  if(power)return power+actions(button(update,'aiUpdate',p.id),button('Новый ИИ','aiNew'));
- if(single&&(!home||s.rigs.length<2))return note('Проверь отзыв и выпусти улучшенную версию. Пользователи останутся с тобой.')+
-  primary(update,'aiUpdate',p.id)+button('Создать другой ИИ','aiNew','','ai-link');
+ if(single&&(!home||s.rigs.length<2)){
+  const request=home&&T.request(s,p);
+  return (request?note('<b>'+esc(request.name)+'</b> '+esc(request.text)):'')+
+   primary(update,'aiUpdate',p.id)+button('Создать другой ИИ','aiNew','','ai-link');
+ }
  const alternatives=actions(button(update,'aiUpdate',p.id),button('Новый ИИ','aiNew'));
  if(s.room===0&&c.tech===2&&s.cash>=Rules.rooms[1].price)return primary('Переехать в лофт за '+money(Rules.rooms[1].price),'movePanel')+alternatives;
+ const boost=boostPC(s,z);
+ if(boost){
+  const gear=boost.ids.map(id=>id==='gpu8'?'Вектор 8':'ОЗУ '+Rules.parts[id].ram+' ГБ').join(' + ');
+  const label=(boost.price?'Усилить ПК №':'Установить в ПК №')+(boost.index+1)+(boost.price?' за '+money(boost.price):'');
+  return note(gear+' · <b>'+fmt(z.tf)+' → '+fmt(boost.tf)+' TF</b>')+
+    note('При текущем спросе '+boost.from+' → '+boost.to)+primary(label,'boostPC',boost.index)+alternatives;
+ }
  if(s.rigs.length===1&&!s.orders.length&&live(c).length>=2){
   const price=Rules.pcRecipe(s).reduce((n,id)=>n+Rules.parts[id].price,0);
   return note('Собери второй ПК. У твоих ИИ останется больше мощности во время обучения.')+
@@ -149,11 +186,22 @@ function report(s,ui,z,p){
  const latest=!p.contract&&p===own(c).find(x=>x.line===p.line);
  const record=p.version?Math.max(...own(c).filter(a=>a.line===p.line).map(a=>a.score)):0;
  const heading=p.contract?'Заказ · '+esc(p.contract.client):q?'Твой ИИ «'+esc(p.name)+'» '+(q.assisting?'в команде':q.served?'работает!':'на паузе'):name(p);
+ const request=p.edition===32&&T.request(s,p),feedback=p.version&&T.feedback(s,p);
+ const prior=feedback&&own(c).find(a=>a.line===p.line&&a.version===p.version-1);
+ const impact=feedback?.bonus?'+'+feedback.bonus+' пользователей по рекомендации':
+   prior&&p.users<prior.users?'Пользователи · '+prior.users+' → '+p.users:'';
+ const names=T.readers[p.audience];
+ const author=names[p.id%3]===request?.name?names[(p.id+1)%3]:names[p.id%3];
+ const second=names[(p.id+1)%3]===feedback?.name?names[(p.id+2)%3]:names[(p.id+1)%3];
+ const reaction=feedback?'<div class="ai-reaction" data-met="'+(feedback.met?'yes':'no')+'"><b>'+esc(feedback.name)+'</b> '+
+   esc(feedback.reaction)+(impact?'<strong>'+impact+'</strong>':'')+'</div>':
+   '<div><b>'+author+'</b> '+esc(p.reviews[0])+'</div>';
+ const next=request?'<div class="ai-request"><b>'+esc(request.name)+'</b> '+esc(request.text)+'</div>':
+  '<div><b>'+second+'</b> '+esc(p.reviews[1])+'</div>';
  const reviews='<div class="ai-score"><strong>'+fmt(p.score)+'<small>/10</small></strong>'+
-  (record?'Рекорд '+record+'/10':'Отзывы')+'</div><div class="ai-reviews">'+p.reviews.map((str,i)=>
-   '<div><b>'+critics[p.audience][(p.id+i)%3]+'</b> '+esc(str)+'</div>').join('')+'</div>';
+  (record?'Рекорд '+record+'/10':'Отзывы')+'</div><div class="ai-reviews">'+reaction+next+'</div>';
  const bonus=!p.contract&&p.payout?note('+'+money(p.payout)+' за первый выпуск','ai-market'):'';
- const left=chip(p,heading)+bonus+reviews+(bonus?'':note(esc(p.insight),'ai-market'))+teammate(s,p,z);
+ const left=chip(p,heading)+bonus+reviews+(bonus||feedback?'':note(esc(p.insight),'ai-market'))+teammate(s,p,z);
  let right;
  if(p.contract){
   right=title(p.payout?'Заказ принят':'Заказ не принят')+(p.payout?
@@ -269,5 +317,5 @@ function render(s,ui,z){
   (first?'<span class="ai-spacer"></span>':'<small>'+money(s.cash)+'</small>'+button(icon('shop'),'shop','','ai-store','Магазин'))+
   button(icon('close'),'close','','close','В гараж')+'</header><article>'+body+'</article>';
 }
-window.TycoonUI={render,action,open,button,primary,note,actions,split,title,version,latency,term,face,product,trend,esc,choice,allocation,contract,power,roster,teammate};
+window.TycoonUI={render,boostPC,action,open,button,primary,note,actions,split,title,version,latency,term,face,product,trend,esc,choice,allocation,contract,power,roster,teammate};
 })();

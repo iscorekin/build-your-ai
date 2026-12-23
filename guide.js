@@ -90,6 +90,18 @@ function parcels(s,ui){
  if(row?.some(Boolean))return row;
  return s.orders.filter(o=>!o.left).slice(0,ui.size);
 }
+// Share the required installation order between the quote and the bench.
+// The bag, orders and installed parts are sufficient to recover mid-upgrade.
+function boostParts(s,r){
+ if(r.type!=='pc'||!r.started||!r.parts.gpu||!r.parts.ram)return [];
+ const gpu=R.parts.gpu8;
+ if(R.parts[r.parts.gpu].tf>gpu.tf)return [];
+ const needsRam=R.parts[r.parts.ram].ram<gpu.need;
+ const ram=needsRam?s.bag.find(id=>R.parts[id].ram>=gpu.need)||'ram12':r.parts.ram;
+ const spec=R.spec({...r,parts:{...r.parts,ram,gpu:gpu.id}});
+ if(spec.warning)return [];
+ return [needsRam&&ram,r.parts.gpu!==gpu.id&&gpu.id].filter(Boolean);
+}
 function guide(s,ui,z){
  const r=s.rigs[s.selected],p=r.parts,n=s.gen+1,m=R.models[n],a=ui.area;
  const {held}=ui;
@@ -180,8 +192,17 @@ function guide(s,ui,z){
    return goal('Подключение',held?portNames[i]:['Перетащи чёрный кабель','Перетащи вилку в розетку','Перетащи синий кабель','Перетащи конец в роутер','Перетащи шланг подачи','Перетащи второй шланг'][i],held?'port'+i:'plug'+i,connected,r.wires.length);
  }
  if(z.watts>z.cooling||s.temp>=45)return goal('Перегрев',s.door?'Усиль охлаждение':'Открой ворота','cooling',0,0,Math.round(s.temp)+'°',true);
+ if(s.company&&!s.orders.length&&s.rigs.length>=2&&!s.fault){
+   const required=boostParts(s,r);
+   if(required.length&&required.every(id=>s.bag.includes(id))){
+     const id=required[0];
+     const step=required.length===2?'Сначала замени ОЗУ, затем видеокарту':
+       id==='gpu8'?'Перетащи Вектор 8 на видеокарту':'Перетащи память на старую ОЗУ';
+     return goal(rigName(r,s.selected),step,id);
+   }
+ }
  if(!r.on){
-   const swapped=s.company&&!s.legacy&&r.started&&p.gpu==='gpu4'&&s.bag.includes('gpu1');
+   const swapped=s.company&&!s.legacy&&r.started&&(p.gpu==='gpu4'&&s.bag.includes('gpu1')||p.gpu==='gpu8');
    return goal(rigName(r,s.selected),swapped?'Новая карта на месте. Снова включи ПК':'Включи питание','power');
  }
  if(s.progress>=1)return goal('Модель готова','Проведи экзамен','terminal',1,1,'100%');
@@ -230,5 +251,5 @@ function guide(s,ui,z){
  }
  return goal('Поколение '+n,s.progress?'Продолжи обучение':'Обучи ИИ G'+n,'terminal',s.progress,1,Math.floor(s.progress*100)+'%');
 }
-window.SiliconGuide={guide,parcels,fmt,money,time,rigName,recommend};
+window.SiliconGuide={guide,boostParts,parcels,fmt,money,time,rigName,recommend};
 })();

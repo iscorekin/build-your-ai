@@ -5,7 +5,20 @@ const int=(n,max=1e9)=>Number.isInteger(n)&&n>=0&&n<=max;
 const limit=(n,max=1e9)=>Number.isFinite(n)?Math.max(0,Math.min(n,max)):0;
 const clean=v=>typeof v==='string'?Array.from(v.replace(/[<>\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g,'').trim().replace(/\s+/g,' ')).slice(0,24).join(''):'';
 const validPoints=a=>Array.isArray(a)&&a.length===3&&a.every(n=>int(n,4))&&a[0]+a[1]+a[2]===6;
-const example=p=>D.examples[p.type*3+p.topic];
+const current=p=>!p.contract&&(!p.id||p.edition===32);
+const sampleOf=p=>Math.max(0,p.version-1)%3;
+function example(p){
+ const i=p.type*3+p.topic;
+ if(!current(p))return D.examples[i];
+ const sample=sampleOf(p);
+ if(!sample&&i!==0){
+   const row=D.examples[i].slice();
+   row[3]=D.concise[i];
+   return row;
+ }
+ const row=sample?D.followups[i][sample-1]:D.fractions;
+ return [D.examples[i][0],...row,D.examples[i][5]];
+}
 const shares=[25,50,75,100];
 const rates=[.08,.115,.14];
 const seconds=(work,tf)=>work?(tf?work/tf:Infinity):0;
@@ -83,13 +96,57 @@ function evaluate(c,p){
  const score=Math.min(10,Math.max(1,10-2*missing-(defect?1:0)+bonus+(tested?1:0)));
  // Match the benchmark to this brief. Two points can be the requested
  // level in one market and fall short in another.
- const answer=score<=6?bad:score>=9||gap[key]<=0&&score>=8?good:short;
+ const full=current(p)?p.points[2]<2||score>=9&&!matches(p,3):score>=9||gap[key]<=0&&score>=8;
+ const answer=score<=6?bad:current(p)&&matches(p,1)?D.contextAnswers[p.type*3+p.topic][sampleOf(p)]:full?good:short;
  const insight=D.audiences[p.audience]+' '+D.discoveries[target.indexOf(Math.max(...target))]+' · '+D.topics[p.topic];
- const praise=answer===bad&&strong!==2?'Пришёл за ответом. Остался ради мемов.':D.praise[strong];
+ const praise=answer===bad&&strong!==2?'Ответа нет, зато мем отличный.':D.praise[strong];
  const reviews=[praise,defect?defect+'. Нужна проверка.':missing&&score<10?D.criticism[weak]:
    p.points[2]<2?'Ответ огонь, но чайник успел вскипеть.':'Беру. Где отменить подписку на конкурента?'];
  if(p.contract?.limit&&!p.due)reviews[1]='Дедлайн прошёл. Заказ уже у конкурента.';
  return {prompt,answer,ms,score,insight,defect,reviews};
+}
+const modes=[[3,2,1],[2,3,1],[2,1,3],[2,2,2]];
+const matches=(p,i)=>modes[i].every((n,k)=>p.points[k]===n);
+// A reader asks for one reachable experiment. Only competent, defect-free
+// releases count as tried. An old report never consults its successors.
+function request(s,p){
+ if(!p||p.contract)return null;
+ const c=s.company,v=evaluate(c,p),task=p.type*3+p.topic;
+ const tried=i=>c.archive.some(a=>!a.contract&&a.line===p.line&&a.version<p.version&&
+   matches(a,i)&&a.score>=7&&!evaluate(c,a).defect);
+ const choices=[3,0,1,2].filter(i=>!matches(p,i)).map(i=>{
+   const test={...p,points:modes[i],fixed:true,choice:null,helper:null};
+   return {mode:i,score:evaluate(c,test).score};
+ }).filter(x=>x.score>=8).sort((a,b)=>b.score-a.score);
+ const fresh=choices.find(x=>!tried(x.mode));
+ if(!fresh&&!v.defect&&v.score>=7)return null;
+ const mode=(fresh||choices[0]).mode;
+ let text=D.wishes[mode][task];
+ if(!task&&!p.audience&&p.version===0){
+   if(mode===3&&matches(p,0))text='До пары минута. Можно короче, но с решением?';
+   if(mode===0&&matches(p,3))text='А как ты получил 9/12?';
+ }
+ if(v.defect)text=(p.duplicates?'Убери повторы. ':'Не теряй детали. ')+text;
+ return {name:D.readers[p.audience][(p.line+p.version+1)%3],text,mode,reward:fresh?12:0};
+}
+function feedback(s,p){
+ if(!p?.version||!current(p))return null;
+ const c=s.company;
+ const old=c.archive.find(a=>!a.contract&&a.line===p.line&&a.version===p.version-1);
+ const ask=request(s,old);
+ if(!ask)return null;
+ const v=evaluate(c,p),i=ask.mode,poor=v.score<=6;
+ const met=matches(p,i)&&!v.defect&&!poor;
+ const advice=['Покажи ход решения.','Сохрани детали вопроса.','Ответь быстрее.','Попробуй баланс.'];
+ const thanks=['Теперь понятно, как ты это получил!','Теперь ты помнишь детали!','Как раз вовремя!','Коротко и понятно. Спасибо!'];
+ const hint=met?thanks[i]:poor&&v.ms<evaluate(c,old).ms?'Стало быстрее, но смысл потерялся.':
+   matches(p,i)&&v.defect?'Исправь дефект перед выпуском.':advice[i];
+ const reaction=met?thanks[i]:poor?'Ответ не помог.':v.defect?'Всё ещё есть ошибка.':advice[i];
+ return {...ask,met,hint,reaction,bonus:met?ask.reward:0};
+}
+function reviewsFor(s,a,result){
+ if(!current(a))return result.reviews;
+ return [feedback(s,a)?.reaction||result.reviews[0],request(s,a)?.text||'Именно то, что нужно. Оставь так!'];
 }
 // Only a new second project gets the short first iteration. An older save
 // can already be partway through the original full-sized job.
@@ -163,7 +220,7 @@ function stats(s,tf,offline=false){
    const siblings=niches[3*a.audience+a.topic];
    const age=a.age,cycle=age<30?1:age<95?1.3:age<180?.9:.75;
    if(!paused&&age<180)boundary=Math.min(boundary,(age<30?30:age<95?95:180)-age);
-   const demand=Math.round(a.users*cycle*(trend.topic===a.topic?1.4:1)/siblings);
+   const demand=Math.max(a.edition===32&&a.users>0?1:0,Math.round(a.users*cycle*(trend.topic===a.topic?1.4:1)/siblings));
    const speed=(30+10*a.points[2])/(a.type?1.3:1);
    // The helper works inside the training allocation. Its public endpoint
    // queues incoming requests instead of serving or billing them.
@@ -226,14 +283,19 @@ function tick(s,z,dt,offline=false){
 }
 function publish(s,p){
  const c=s.company,b=p.contract,prev=recent(c,p);
- const {score,reviews,insight}=evaluate(c,p);
+ const result=evaluate(c,p),{score,insight}=result;
  const accepted=b&&score>=b.min&&(!b.limit||p.due>0);
  const payout=b?(accepted?b.payout:0):c.tech<0?50:0;
  const hype=p.choice==='sponsor'?1.5:p.choice==='viral'?1.15:1;
- const base=Math.min(220,Math.round((16+score*3.4)*(1+Math.min(1.2,c.count*.1))*hype+(prev?.users||0)*.35));
- const users=b?0:Math.round(base*(role(c,p)===1?1.4:1));
+ // A poor launch loses repeat visitors even when its hardware is fast.
+ const depth=Math.min(1,(p.points[0]+p.points[1])/3);
+ const retention=depth*(score<=6?(score/8)**3:1);
+ const inherited=prev?Math.max(0,prev.users-(feedback(s,prev)?.bonus||0))*.35:0;
+ const base=Math.max(1,Math.min(220,Math.round(((16+score*3.4)*(1+Math.min(1.2,c.count*.1))*hype+inherited)*retention)));
+ const users=b?0:Math.round(base*(role(c,p)===1?1.4:1))+(feedback(s,p)?.bonus||0);
+ const reviews=reviewsFor(s,p,result);
  if(prev)prev.active=false;
- c.archive.unshift({...p,id:++c.count,score,reviews,insight,payout,users,age:0,active:!b,queue:prev?.queue||0});
+ c.archive.unshift({...p,id:++c.count,edition:32,score,reviews,insight,payout,users,age:0,active:!b,queue:prev?.queue||0});
  s.cash+=payout;
  c.project=null;
  if(b)replace(c,b.slot);
@@ -376,7 +438,8 @@ function restore(s,raw){
    const p=readProject(a);
    if(!p||p.stage!=='ready'||!int(a.id)||!a.id||ids.has(a.id))continue;
    const active=!p.contract&&!lines.has(p.line)&&!!a.active;
-   c.archive.push({...p,id:a.id,payout:limit(a.payout,630),users:limit(a.users,308),
+   const edition=a.edition===32?32:31;
+   c.archive.push({...p,id:a.id,edition,payout:limit(a.payout,630),users:limit(a.users,edition===32?320:308),
      age:limit(a.age),active,queue:limit(a.queue,3000)});
    c.count=Math.max(c.count,a.id);
    ids.add(a.id);
@@ -389,6 +452,8 @@ function restore(s,raw){
    const {score,reviews,insight}=evaluate(c,a);
    Object.assign(a,{score,reviews,insight});
  }
+ // Resolve references only after restoring the whole archive and its grades.
+ for(const a of c.archive)if(current(a))a.reviews=reviewsFor({company:c},a,a);
  c.project=readProject(raw.project);
  if(c.project?.helper){
    const prior=assigned(c,c.project);
@@ -398,7 +463,7 @@ function restore(s,raw){
  if(!c.project&&c.tech<0)c.project=draft(c);
  return c;
 }
-const api={...D,rates,create,restore,helper,helpers,compare,preview,quote,market,event,stats,tick,act};
+const api={...D,rates,create,restore,request,feedback,helper,helpers,compare,preview,quote,market,event,stats,tick,act};
 if(typeof window!=='undefined')window.Tycoon=api;
 if(typeof module!=='undefined')module.exports=api;
 })();

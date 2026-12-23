@@ -85,3 +85,25 @@
  .wb-design>.ai-buttons{gap:4px}
  .wb-concept .ai-icon .ai-face{width:2.15em;height:2.15em}
 }
+.wb-verdict,.wb-update{display:flex;gap:.45em;align-items:center;justify-content:space-between}
+.wb-verdict{font-size:.96em;color:#8f351b}
+.wb-verdict[data-met="yes"]{color:#00644d}
+.wb-verdict b{flex:none;color:var(--ink)}
+.wb-verdict b.ai-warn{color:#a73018}
+.wb-update .prime{flex:1}
+.wb .wb-hint{color:#ffda87}
+.wb:has(.wb-verdict) .wb-delta{color:#e1f5ff}
+.wb:has(.wb-verdict[data-met="no"]) .ai-reply{background:#ffebce;color:#6a3314}
+.wb:has(.wb-verdict[data-met="no"]) .ai-reply b{color:#804320}
+@media(max-height:425px),(max-width:655px){
+ .wb:has(.wb-verdict) .ai-monitor,.wb:has(.wb-verdict) .ai-control{gap:6px;padding-top:8px;padding-bottom:8px}
+ .wb .ai-feedback{line-height:1.2}
+ .wb-update .ai-link{flex:0 1 46%}
+}
+@media(max-height:345px),(max-width:655px){
+ .wb:has(.wb-verdict) .ai-monitor,.wb:has(.wb-verdict) .ai-control{gap:4px;padding:7px 9px}
+ .wb-update{gap:6px}
+ .wb-verdict{font-size:.92em}
+ .wb:has(.wb-verdict) .wb-delta{line-height:1.2}
+ .wb:has(.wb-verdict) .ai-feedback{font-size:.95em}
+}

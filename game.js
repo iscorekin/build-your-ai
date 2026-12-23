@@ -473,6 +473,18 @@ function action(key,arg,t){
    return;
  }
  if(key==='legacy'&&s.legacy){open('terminal');return}
+ if(key==='boostPC'){
+   const plan=TycoonUI.boostPC(s,R.stats(s));
+   if(!plan||plan.index!==Number(arg)){paint();return}
+   if(!plan.cart.length){action('select',plan.index);return}
+   // Validate the complete order first. Never append it to the player's cart.
+   const trial={...s,cart:[]};
+   for(const id of plan.cart)if(R.act(trial,'cartAdd',id)){play('error');return}
+   if(R.reason(trial,'checkout')){play('error');return}
+   R.act(s,'select',plan.index);
+   for(const id of plan.cart)R.act(s,'cartAdd',id);
+   action('checkout');return;
+ }
  if(key==='buyPC'){
    if(s.cart.length){open('shop',2);return}
    const error=R.reason({...s,cart:R.pcRecipe(s)},'checkout')||R.act(s,'cartPC');
@@ -609,6 +621,10 @@ function action(key,arg,t){
  }
  if(cue)play(cue);
  if(['remove','disconnect','select','sellRig','power','connect','move'].includes(key))ui.held=null;
+ if((key==='fit'||key==='select')&&s.company&&s.rigs.length>=2){
+   const next=guide(s,ui,z).target;
+   if(s.tray.includes(next))ui.shelf=Math.floor(s.tray.indexOf(next)/W.shelfSize);
+ }
  if(key==='buy'||key==='checkout'){
    ui.area='delivery';
  }

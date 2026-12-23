@@ -234,3 +234,10 @@
  .ai-jobs .ai-note{line-height:1.18}
  #panel.company .ai-jobs .ai-link{min-height:27px}
 }
+.ai-reaction strong{color:var(--sea);display:block;margin-top:.22em}
+.ai-reviews .ai-reaction[data-met="no"]{border-color:#ff9c82}
+.ai-reviews .ai-reaction[data-met="no"] :is(b,strong){color:#ffb49f}
+@media(max-height:345px),(max-width:655px){
+ .ai-launch:has(.ai-reaction) .ai-monitor{gap:5px;padding:7px 9px}
+ .ai-launch .ai-reaction strong{margin-top:.1em}
+}
