@@ -39,7 +39,7 @@ function goal(s,z,update){
  const tip=d.desert?d.debt?'До аренды · '+time(d.eta):'Партнёр платит '+rate(d.rentIncome):
    d.done?'Серверный зал готов!':d.running?d.phase.name+' · ИИ на стройке':
    d.index?'Готово '+d.index+'/7 · '+d.phase.name:'Построй свой комплекс в пустыне за 7 этапов.';
- return note(tip)+primary(agenda(s),'aiSite')+
+ return note(tip)+(ProjectUI.available(s)?primary(ProjectUI.agenda(s),'aiProjects')+button(agenda(s),'aiSite'):primary(agenda(s),'aiSite'))+
    actions(button('Фестиваль','aiContest','','site-back'),button('Клиенты','aiClients'),update||button('Новый ИИ','aiNew'));
 }
 function map(s,z){
@@ -140,7 +140,7 @@ function desert(s,z,d){
         pair(debt?'Потом аренда':'Аренда',rate(base.company.site.rentIncome)+' → '+rate(q.rentIncome)):note(esc(q.reason)))+
      hint+link;
  }
- return split(left,right);
+ return split(left,right+(ProjectUI.available(s)?button('Большие проекты','aiProjects'):''));
 }
 function render(s,ui,z){
  const d=R.site(s,z);

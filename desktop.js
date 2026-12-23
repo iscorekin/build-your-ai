@@ -43,6 +43,7 @@ function title(k,ui){
  if(k==='models'&&ui.tab===7)return 'Большие клиенты';
  if(k==='models'&&ui.tab===8)return 'Битва за фестиваль';
  if(k==='models'&&ui.tab===9)return 'Стройка века';
+ if(k==='models'&&ui.tab===10)return 'Большие проекты';
  if(k==='models'&&ui.tab===4)return 'Инвестор';
  return apps[k][0];
 }
@@ -106,7 +107,7 @@ function launch(k,s,ui,open,toast){
  const w=windows.get(k);
  restore=w&&w.options&&w.project===s.company.project&&w.stage===s.company.project?.stage?w:null;
  if(k==='home')open('computer');
- else if(k==='studio'||k==='models'||k==='jobs')open('company',k==='studio'?0:k==='jobs'?2:[3,6,7,8,9].includes(restore?.tab)?restore.tab:1);
+ else if(k==='studio'||k==='models'||k==='jobs')open('company',k==='studio'?0:k==='jobs'?2:[3,6,7,8,9,10].includes(restore?.tab)?restore.tab:1);
  else open(k,k==='shop'?w?.tab:undefined);
  restore=null;
 }

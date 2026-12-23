@@ -337,6 +337,7 @@ function agenda(z){
    else if(p?.stage==='event')text='Событие · выбрать решение';
    else if(p?.stage==='ready')text='Проверить ответ ИИ';
    else if(p)text=c.tech<0?'Создать первый ИИ':'Настроить проект';
+   else if(SiteUI.priority(s)&&ProjectUI.available(s)){text=ProjectUI.agenda(s);action='aiProjects'}
    else if(SiteUI.priority(s)){text=SiteUI.agenda(s);action='aiSite'}
    else if(FestivalUI.available(s)){text=FestivalUI.agenda(s);action='aiContest'}
    else if(ClientJobs.available(s)){text=ClientJobs.agenda(s);action='clients'}
@@ -490,6 +491,7 @@ function action(key,arg,t){
  if(key==='clients'&&ClientJobs.available(s)){play('tap');open('company',7);return}
  if(key==='aiContest'&&ui.panel!=='company'&&FestivalUI.available(s)){play('tap');open('company',8);return}
  if(key==='aiSite'&&ui.panel!=='company'&&SiteUI.available(s)){play('tap');open('company',9);return}
+ if(key==='aiProjects'&&ui.panel!=='company'&&ProjectUI.available(s)){play('tap');open('company',10);return}
  if(key==='clientKit'&&ClientJobs.available(s)&&['pc40','frame','rack400','rack1600','rack3200','rack6400'].includes(arg)){
    play('tap');ui.clientKit=arg;open('shop',2);return;
  }
@@ -499,6 +501,15 @@ function action(key,arg,t){
    const error=TycoonUI.action(s,ui,key,arg,R.stats(s));
    if(error){toast(error);play('error');return}
    save(key!=='aiName');
+   if(key==='aiBigSubmit'){
+     const r=s.company.big.run,complete=r.step===3;
+     play(r.field?'wrong':complete&&r.won?'ship':'correct');
+     if(complete){
+       if(r.won)burst(innerWidth*.5,innerHeight*.46,true);
+       prevCash=s.cash;
+     }
+     paint();return;
+   }
    if((key==='aiSiteCash'||key==='aiSitePartner')&&s.buildLeft>0){
      play('move');change('city');return;
    }

@@ -261,7 +261,7 @@ function guide(s,ui,z){
    if(!project&&!s.legacy){
      const own=s.company.archive.filter(x=>!x.contract);
      const text=!own.some(x=>x.active)?'На монитор · выпусти ИИ для дохода':
-       s.company.festival?.live?.best>.5&&!s.company.festival.live.id?(s.room===4?'На монитор · аренда мощностей':'На монитор · стройка века'):
+       s.company.festival?.live?.best>.5&&!s.company.festival.live.id?(s.room===4?s.company.site?.earned>0?'На монитор · большие проекты':'На монитор · аренда мощностей':'На монитор · стройка века'):
        s.company.clients?.level===3?'На монитор · фестиваль':
        s.room>=1&&s.company.demo?.best===3?'На монитор · большие клиенты':
        s.room===1?'На монитор · демо-день '+R.demoDay(s).count+'/3':

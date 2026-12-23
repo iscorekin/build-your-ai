@@ -111,6 +111,7 @@ const jobs=[
 const factors={C:0.9,B:1,A:1.1,S:1.2};
 const career=(typeof window==='undefined'?require('./career.js'):window.createCareer)(models);
 const Tycoon=typeof window==='undefined'?require('./tycoon.js'):window.Tycoon;
+const big=(typeof window==='undefined'?require('./projects.js'):window.BigProjects)(career,Tycoon.skills,stats);
 function machine(id,line=0) {
   const kit=parts[id];
   const rig={id,type:kit.type,units:kit.units,parts:{...kit.parts},started:false,
@@ -355,8 +356,8 @@ function stats(s,offline=false) {
     const {debt}=siteAccount,tariff=siteRates[partnerTier];
     const eta=debt?debtTF?debt/debtTF:Infinity:0;
     const rentTF=!offline&&!debt?Math.min(z.spare,tariff.rentLimit):0;
-    const rentIncome=rentTF*tariff.rentRate;
-    company.site={...tariff,debtTF,eta,rentTF,rentIncome};
+    const rentRate=tariff.rentRate*(1+big.bonus(s)),rentIncome=rentTF*rentRate;
+    company.site={...tariff,rentRate,debtTF,eta,rentTF,rentIncome};
     if(debtTF)company.boundary=Math.min(company.boundary,eta);
     z.serving+=debtTF;
     z.spare-=rentTF;
@@ -723,6 +724,7 @@ function projectTF(s,z,planning=false){
   return projectStats(s,split,z).company?.tf||0;
 }
 function act(s,action,arg) {
+  if(typeof action==='string'&&action.startsWith('big'))return big.act(s,action,arg);
   if(action==='demoShow'){
     const result=demoTry(s,arg?.index,arg?.id);
     if(!result.ok)return result.reason;
@@ -1099,6 +1101,7 @@ function restore(raw,asCompany=raw?.version===3) {
     s.legacyShare=s.legacy?(raw.version===3?index(raw.legacyShare,2):2):0;
     s.company=raw.version===3?Tycoon.restore(s,raw.company):Tycoon.create(s);
     restoreSite(s,raw.company?.site);
+    big.restore(s,raw.company?.big);
   }
   // A v3 cart can contain hardware unlocked exclusively by company progress.
   s.cart=list(raw.cart).filter(id=>valid(id)&&!locked(s,parts[id]));
@@ -1106,7 +1109,7 @@ function restore(raw,asCompany=raw?.version===3) {
   return s;
 }
 const restoreCompany=raw=>restore(raw,true);
-const api={parts,slots,first,cables,hasCable,missingCable,locked,rooms,models,phases,services,jobs,factors,awayLimit,awayFactor,career,
+const api={projects:big.projects,projectPlan:big.projectPlan,parts,slots,first,cables,hasCable,missingCable,locked,rooms,models,phases,services,jobs,factors,awayLimit,awayFactor,career,
   newGame,startCompany,restore,restoreCompany,technology,loftDeal,demoDay,demoTry,site,sitePlan,siteUpgrade,act,reason,spec,stats,projectTF,tick,grade,sellPrice,deliverySeconds,capacity,canReconnect,cartSummary,pcRecipe};
 if(typeof window!=='undefined') window.Rules=api;
 if(typeof module!=='undefined') module.exports=api;

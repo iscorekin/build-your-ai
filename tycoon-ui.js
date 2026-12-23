@@ -452,6 +452,7 @@ function open(s,ui,tab){
  if(tab===7)ClientJobs.open(s,ui);
  if(tab===8)FestivalUI.open(s,ui);
  if(tab===9)ui.siteBuilder=ui.siteIndex=null;
+ if(tab===10)ui.bpWho=null;
  ui.aiReport=ui.aiReleased=ui.aiStop=ui.aiBid=ui.aiSwitch=ui.aiRequestSwitch=null;
  ui.aiPrevious=ui.aiDetails=ui.aiManual=ui.aiConcept=ui.aiCancel=ui.aiTeam=false;
  if(!ui.tab&&s.company.project)window.TycoonProject?.open?.(s,ui);
@@ -459,6 +460,7 @@ function open(s,ui,tab){
 function action(s,ui,key,arg,z){
  const p=s.company.project;
  let reset=true;
+ if(key==='aiProjects'||key.startsWith('aiBig'))return ProjectUI.action(s,ui,key,arg,z);
  if(SiteUI.handles(key))return SiteUI.action(s,ui,key,arg,z);
  if(FestivalUI.handles(key))return FestivalUI.action(s,ui,key,arg,z);
  if(['aiClients','aiAccount','aiTerritory','aiCandidates','aiCandidate','aiClient','aiFinal','aiClientNew'].includes(key))
@@ -541,7 +543,8 @@ function render(s,ui,z){
  const nearEvent=p?.stage==='event'&&Number(s.cash.toFixed(1))>s.cash&&
    T.event(s,z.company.tf).options.some(o=>!o.available&&o.price-s.cash<1);
  const balance=nearPrice||nearEvent?'$'+fmt(Math.floor(s.cash*100)/100,2):money(s.cash);
- const body=ui.tab===9&&SiteUI.available(s)?SiteUI.render(s,ui,z):
+ const body=ui.tab===10&&ProjectUI.available(s)?ProjectUI.render(s,ui,z):
+  ui.tab===9&&SiteUI.available(s)?SiteUI.render(s,ui,z):
   ui.tab===8&&FestivalUI.available(s)?FestivalUI.render(s,ui,z):
   ui.tab===7&&ClientJobs.available(s)?ClientJobs.render(s,ui,z):
   ui.tab===6&&s.room>=1&&!s.legacy?DemoDay.render(s,ui,z):
@@ -549,6 +552,7 @@ function render(s,ui,z){
   focus?report(s,ui,z,focus):ui.tab===2&&jobs?mail(s,z):ui.tab===3?archive(s,ui,z):
   p&&ui.tab===0?TycoonProject.render(s,ui,z):home(s,ui,z);
  const nav=first?'':(!atHome?button('Мои ИИ','aiTab',1,'ai-nav'):'')+
+   (ui.tab===10?button('Пустыня','aiSite','','ai-nav'):'')+
    (ui.tab===8||ui.tab===9?button('Клиенты','aiClients','','ai-nav'):'')+
    (ui.tab===9?button('Фестиваль','aiContest','','ai-nav'):'')+
    (atHome&&FestivalUI.available(s)&&(p||s.orders.length||!z.tf)?button('Фестиваль','aiContest','','ai-nav'):'')+
