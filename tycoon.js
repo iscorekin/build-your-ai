@@ -486,6 +486,159 @@ function restoreClients(s,c,raw){
  }
  c.clients=book;
 }
+// A paid subscription is a live service. It only uses TF left after
+// ordinary answers, clients, training, the Festival and queue catch-up.
+// One global settlement every 12 active seconds, never while offline.
+const cycleSeconds=12;
+const territoriesPaid=[
+ ['Город',120,[.18,.33,.54]],
+ ['Страна',1800,[.36,.68,1.12]],
+ ['Мир',38000,[2,4,7]],
+ ['Дата-центр',230000,[5,9,15]],
+ ['Пустыня',2600000,[11,23,38]]
+];
+const tierFor=s=>s.room===4&&!s.company?.site?.debt?4:s.room>=3?3:s.room>=2?2:s.company?.clients?.level>=1?1:0;
+const emptySubscriber=(best=0,seen=false)=>({line:0,price:1,users:0,seen,best,credit:0,reach:0,online:0});
+const emptySubscriptions=()=>({left:cycleSeconds,round:0,slots:D.audiences.map(()=>emptySubscriber())});
+function rateCard(s,index,entry){
+ const [,market,prices]=territoriesPaid[tierFor(s)],{price,users,best}=entry;
+ return {index,name:D.audiences[index],skillIndex:index,market,prices,price,rate:prices[price],product:null,
+   users,served:0,share:0,blitz:market,best,skill:0,score:0,tf:0,need:0,income:0,limited:false,next:0,
+   delta:0,counter:false,reason:''};
+}
+function paidTraffic(s,streams,live,budget,offline){
+ const book=s.company.subscriptions,items=[];
+ let requested=0,tf=0,income=0;
+ for(const [i,q] of streams.entries()){
+   const a=live[i],index=a.audience,entry=book.slots[index];
+   if(entry.line!==a.line)continue;
+   const b=rateCard(s,index,entry);
+   b.product=a;b.skill=a.points[index];b.score=a.score;
+   b.speed=10+2*a.points[2];
+   b.need=b.users/b.speed;
+   if(!q.assisting)requested+=b.need;
+   q.subscription=b;
+   items.push({q,b,entry});
+ }
+ const ratio=requested&&!offline?Math.min(1,Math.max(0,budget)/requested):0;
+ let floorTF=0,growthTF=0;
+ for(const {q,b,entry} of items){
+   const {index,market,price,rate,score,skill,users}=b;
+   b.served=q.assisting?0:Math.floor(users*ratio+1e-8);
+   b.limited=b.served<users;
+   b.share=b.served/market;
+   b.blitz=market-b.served;
+   // A partly processed last request occupies its share of capacity but
+   // does not pay. Never resell this fraction as spare rental capacity.
+   b.tf=q.assisting?0:b.need*ratio;
+   b.income=b.served*rate;
+   tf+=b.tf;income+=b.income;q.tf+=b.tf;q.income+=b.income;
+   // Blitz discounts its plans when we lead. A proportional response
+   // avoids a hard oscillation at exactly half the audience.
+   const response=Math.max(0,(b.share-.5)*.35);
+   b.counter=response>0;
+   const hot=index===s.company.subscriptions.round%3;
+   const appeal=[52,34,5][price]+(score-7)*[3,6,10][price]+(skill-2)*[5,8,7][price]+(hot?6:0);
+   b.hot=hot;
+   b.target=Math.round(market*Math.min(.94,Math.max(.01,appeal/100-response)));
+   // Retain only served users. Share the next round of admissions
+   // across real headroom, avoiding alternating overload and rebound.
+   b.credit=b.limited?Math.min(b.served,b.target):(users+b.target)/2;
+   floorTF+=Math.min(b.served,b.credit)/b.speed;
+   growthTF+=Math.max(0,b.credit-b.served)/b.speed;
+ }
+ const room=growthTF?limit((budget-floorTF)/growthTF,1):0;
+ for(const {q,b,entry} of items){
+   const {users,score,price,skill,hot,index}=b;
+   if(b.credit>b.served)b.credit=b.served+(b.credit-b.served)*room;
+   const online=entry.online+(b.served?book.left:0);
+   b.next=renew(entry.credit+b.credit*book.left,online);
+   b.delta=b.next-users;
+   b.capped=room<1&&b.target>users&&b.delta<=0;
+   b.reason=q.assisting?'ИИ занят другой работой':b.limited?'Не хватает мощности':
+     b.capped?'Для роста нужна мощность':
+     score<7?'Низкая оценка · обнови ИИ':skill<3?'Усиль навык · '+D.skills[index]:
+     b.counter?'Блиц отвечает скидкой':price===2&&b.delta<0?'Часть людей отпугнула цена':
+     hot?'Спрос на эту подписку вырос':b.delta<0?'Блиц предложил условия выгоднее':b.delta?'Людям нравится ИИ и цена':'Спрос стабилен';
+ }
+ return {tf,income};
+}
+// A service that was completely dark for most of the round needs a
+// trial before it can grow. A single frame of uptime cannot earn a crowd.
+function renew(credit,online){
+ return online<cycleSeconds/2-1e-8?1:Math.max(1,Math.round(credit/cycleSeconds+1e-8));
+}
+function settleSubscriptions(c,z,dt){
+ const book=c.subscriptions;
+ for(const q of z.streams){
+   const b=q.subscription;
+   if(!b)continue;
+   const entry=book.slots[b.index];
+   entry.credit+=b.credit*dt;
+   entry.reach+=b.share*dt;
+   if(b.served)entry.online+=dt;
+ }
+ book.left-=dt;
+ if(book.left>1e-8)return;
+ for(const slot of book.slots){
+   if(!slot.line)continue;
+   slot.best=Math.max(slot.best,Math.min(1,Math.round(slot.reach/cycleSeconds*1e9)/1e9));
+   slot.users=renew(slot.credit,slot.online);slot.online=0;
+   slot.credit=0;slot.reach=0;
+ }
+ book.round++;book.left=cycleSeconds;
+}
+function subscriptions(s,z){
+ const available=clientOpen(s),c=s.company,book=c?.subscriptions||emptySubscriptions();
+ const products=available?c.archive.filter(a=>a.active):[];
+ const tier=tierFor(s),slots=book.slots.map((entry,index)=>
+   z.company?.streams.find(q=>q.subscription?.index===index)?.subscription||rateCard(s,index,entry));
+ return {available,products,tier,name:territoriesPaid[tier][0],left:book.left,round:book.round,slots,
+   leaders:slots.filter(b=>b.share>.5).length,best:slots.map(b=>b.best),
+   income:slots.reduce((n,b)=>n+b.income,0),companyIncome:z.income,rentIncome:z.rentIncome,
+   serving:slots.reduce((n,b)=>n+b.tf,0)};
+}
+function subscriptionOffer(s,index,id,price,z){
+ if(!clientOpen(s))return {reason:'Заверши демо-день'};
+ if(!int(index,2)||!int(id)||id&&!int(price,2))return {reason:'Проверь условия подписки'};
+ const c=s.company,a=id&&c.archive.find(t=>t.active&&t.id===id&&t.audience===index);
+ if(id&&!a)return {reason:'Выбери ИИ для этой аудитории'};
+ const old=c.subscriptions||emptySubscriptions(),entry=old.slots[index];
+ const slots=old.slots.slice();
+ if(!id)slots[index]=emptySubscriber(entry.best,entry.seen);
+ else if(a.line===entry.line){
+   const {rate,prices}=rateCard(s,index,entry);
+   // Existing customers do not all accept a more expensive plan.
+   const transfer=Math.min(1,rate/prices[price]);
+   const paid=z.company.streams.find(q=>q.id===a.id)?.subscription?.served||0;
+   const base=transfer<1?paid:entry.users;
+   slots[index]={...entry,price,users:Math.max(1,Math.floor(base*transfer+1e-8)),credit:entry.credit*transfer};
+ }else{
+   const {market}=rateCard(s,index,entry);
+   const users=entry.seen?1:Math.round(market*[.20,.15,.08][price]);
+   // Preserve the initial base for the part of the cycle before launch.
+   // Only actual paid traffic contributes to the leadership record.
+   slots[index]={...emptySubscriber(entry.best,true),line:a.line,price,users,credit:users*(cycleSeconds-old.left),online:cycleSeconds-old.left};
+ }
+ return {book:{...old,slots},reason:''};
+}
+function restoreSubscriptions(s,c,raw){
+ if(!raw||!Array.isArray(raw.slots)||!clientOpen({...s,company:c}))return;
+ const book=emptySubscriptions();
+ book.left=raw.left>1e-8&&raw.left<=cycleSeconds&&Number.isFinite(raw.left)?raw.left:cycleSeconds;
+ book.round=int(raw.round)?raw.round:0;
+ for(const [i,base] of book.slots.entries()){
+   const v=raw.slots[i];
+   if(!v)continue;
+   base.best=limit(v.best,1);base.seen=!!(v.seen||v.line||base.best);
+   if(!int(v.price,2)||!v.line||!c.archive.some(a=>a.active&&a.line===v.line&&a.audience===i))continue;
+   const max=territoriesPaid.at(-1)[1];
+   Object.assign(base,{line:v.line,price:v.price,users:int(v.users,max)&&v.users?v.users:1,
+     credit:limit(v.credit,max*cycleSeconds),reach:limit(v.reach,cycleSeconds),online:limit(v.online,cycleSeconds)});
+ }
+ c.subscriptions=book;
+}
+
 // Festival tenders freeze the original release and sponsor package at bid
 // time. The live event, in contrast, pays only for real on-air viewers.
 const packages=['Скидка','Обычный','Премиум'];
@@ -565,7 +718,7 @@ function peak(s,tf,id,share){
    !c.archive.some(a=>a.id===id&&a.active&&!a.sold&&!a.contract)?'Выбери работающий ИИ':'');
  if(reason)return {ok:false,reason};
  const live={...f.live,id,share};
- const z=stats({company:{...c,festival:{...f,live}}},tf);
+ const z=stats({...s,company:{...c,festival:{...f,live}}},tf);
  return {ok:true,reason,...z.festival};
 }
 // Frame accumulation can put a tied result a fraction of a viewer above
@@ -714,6 +867,18 @@ function stats(s,tf,offline=false){
    income+=q.income;
    if(!paused&&q.served>q.demand+1e-7&&q.queue>0)boundary=Math.min(boundary,q.queue/(q.served-q.demand));
  }
+ if(c.subscriptions){
+   const paid=paidTraffic(s,streams,live,budget-serving,offline);
+   income+=paid.income;serving+=paid.tf;
+   if(!offline&&c.subscriptions.slots.some(a=>a.line)){
+     boundary=Math.min(boundary,c.subscriptions.left);
+     // Crossing from city to country changes the paid market immediately.
+     if(!c.clients?.level)for(const {client:b} of streams)if(b?.served){
+       const left=territories[0].target-c.clients.progress[b.index][0];
+       if(left>0)boundary=Math.min(boundary,left/b.served);
+     }
+   }
+ }
  if(festival){
    festival.companyIncome=income;
    festival.loyal=c.festival.live.loyal&&streams.some(q=>q.client?.served>0);
@@ -731,7 +896,7 @@ function compare(s,p,tf){
  if(!prior?.active||prior.version!==p.version-1)return null;
  const archive=c.archive.filter(a=>a.active).map(a=>({...a,queue:0}));
  const index=archive.findIndex(a=>a.id===prior.id);
- const snapshot={company:{...c,project:null,archive}};
+ const snapshot={...s,company:{...c,project:null,archive}};
  const before=stats(snapshot,tf).streams[index];
  archive[index].points=p.points;
  archive[index].score=evaluate(c,p).score;
@@ -742,6 +907,7 @@ const connected=s=>s.rigs.filter(r=>r.on&&r.wires.every(Boolean)&&!s.tripped[r.l
 const concurrent=(z,pcs)=>z.trainingTF>0&&z.serving>0&&pcs>=2;
 function tick(s,z,dt,offline=false){
  const c=s.company,p=c.project;
+ if(!offline&&c.subscriptions?.slots.some(a=>a.line))settleSubscriptions(c,z,dt);
  if(!offline&&c.clients)serveClients(s,z,dt);
  if(!offline&&z.festival)advancePeak(s,z.festival,dt);
  if(!offline&&p?.stage!=='event'){
@@ -791,12 +957,17 @@ function forecast(s,p,tf){
  const others=live.filter(a=>a.line!==p.line);
  const limited=q=>q.served+1e-7<q.demand||!!q.client&&q.client.served+1e-7<q.client.demand;
  function view(archive,service,v){
-   const z=stats({company:{...c,project:null,archive}},tf);
+   const snapshot={...s,company:{...c,project:null,archive}};
+   // Include displaced rental income on a real desert park. All other
+   // callers may use a hypothetical TF budget for the draft.
+   const park=s.room===4&&s.rigs&&(typeof window==='undefined'?require('./rules.js'):window.Rules).stats(snapshot);
+   const z=park&&park.company.tf===tf?park.company:stats(snapshot,tf);
    const q=z.streams.find(q=>q.id===service?.id);
    return {active:!!q,users:q?service.users:0,demand:q?.demand||0,served:q?.served||0,
      companyUsers:archive.reduce((sum,a)=>sum+a.users,0),
      companyDemand:z.streams.reduce((sum,a)=>sum+a.demand+(a.client?.demand||0),0),
      companyServed:z.streams.reduce((sum,a)=>sum+a.served+(a.client?.served||0),0),
+     subscription:q?.subscription||null,rentIncome:park?.rentIncome||0,totalIncome:z.income+(park?.rentIncome||0),
      client:q?.client||null,publicIncome:q?.publicIncome||0,income:q?.income||0,tf:q?.tf||0,limited:!!q&&limited(q),companyIncome:z.income,
      companyLimited:z.streams.some(limited),score:v?.score||0,ms:v?.ms||0,defect:v?.defect||'',
      prompt:result.prompt,answer:v?.answer||''};
@@ -809,15 +980,16 @@ function audiencePlans(s,p,tf){
  if(!p||p.id||p.contract||p.version||p.stage!=='draft'||s.company.tech<0)return [];
  return D.audiences.map((_,audience)=>{
    const f=forecast(s,{...p,audience},tf);
-   const before=f.before.companyIncome,after=f.after.companyIncome;
+   const before=f.before.totalIncome,after=f.after.totalIncome;
    return {audience,before,after,delta:after-before,crowded:f.crowded,limited:f.limited};
  });
 }
 // A draft has not encountered its event yet. A running job already includes
 // the selected helper, any event cost, fixes and work completed since launch.
-function allocation(c,p,tf,share){
+function allocation(s,p,tf,share){
+ const c=s.company;
  const project=p.stage==='draft'?{...p,stage:'training',left:work(c,p)}:p;
- return stats({company:{...c,share,project}},tf);
+ return stats({...s,company:{...c,share,project}},tf);
 }
 function plan(s,tf,share=s.company?.share,helperId=s.company?.project?.helper){
  const c=s.company,p=c?.project;
@@ -829,7 +1001,7 @@ function plan(s,tf,share=s.company?.share,helperId=s.company?.project?.helper){
    if(c.count<2||!a?.active||conflict(a,p))return null;
  }
  if(c.tech<0)share=100;
- const z=allocation(c,project,tf,share),pcs=connected(s);
+ const z=allocation(s,project,tf,share),pcs=connected(s);
  const {eta,income,serving,trainingTF,streams}=z;
  const demand=streams.reduce((n,q)=>n+q.demand+(q.client?.demand||0),0);
  const served=streams.reduce((n,q)=>n+q.served+(q.client?.served||0),0);
@@ -852,7 +1024,7 @@ function team(s,p,tf,helperId=p.helper,share=s.company.share){
  function outcome(id){
    const project={...p,helper:id};
    const {score,defect}=evaluate(c,project);
-   const z=drafting?allocation(c,project,tf,share):null;
+   const z=drafting?allocation(s,project,tf,share):null;
    return {income:z?.income??null,eta:z?.eta??null,score,defect,users:launchUsers(s,project,score,prev)};
  }
  const before=outcome(null),after=selected?outcome(selected.id):{...before};
@@ -920,6 +1092,12 @@ function act(s,key,arg,z){
  switch(key){
    case 'aiBidLot':case 'aiTenderReset':case 'aiPeak':case 'aiFestivalReset':
      return festivalAct(s,key,arg,tf);
+   case 'aiSubscription':{
+     const {reason,book}=subscriptionOffer(s,arg?.index,arg?.id,arg?.price,z);
+     if(reason)return reason;
+     c.subscriptions=book;
+     break;
+   }
    case 'aiClient':{
      const {book,reason}=assignment(s,arg?.index,arg?.tier,arg?.id);
      if(reason)return reason;
@@ -962,6 +1140,8 @@ function act(s,key,arg,z){
      if(p?.helper===arg)return 'Сначала освободи помощника';
      if(!product?.active)return 'Сервис уже закрыт';
      if(c.clients)c.clients.slots=c.clients.slots.map(t=>t?.line===product.line?null:t);
+     const entry=c.subscriptions?.slots[product.audience];
+     if(entry?.line===product.line)c.subscriptions.slots[product.audience]=emptySubscriber(entry.best,true);
      product.active=false;
      product.queue=0;
      reconcileDemo(c);
@@ -1086,6 +1266,7 @@ function restore(s,raw){
  if(!s.legacy&&s.room>=1){
    reconcileDemo(c,raw.demo);
    restoreClients(s,c,raw.clients);
+   restoreSubscriptions(s,c,raw.subscriptions);
    restoreFestival(s,c,raw.festival);
    if(c.project&&!c.project.contract&&int(raw.project?.venue,2)){
      c.project.venue=raw.project.venue;
@@ -1094,7 +1275,7 @@ function restore(s,raw){
  }
  return c;
 }
-const api={...D,rates,clients,clientPlan,clientStyle,festival,bid,peak,create,restore,demoBlock,request,feedback,reviews,helper,helpers,profession,team,compare,forecast,audiencePlans,connected,plan,preview,quote,orderPlan,market,event,stats,tick,act};
+const api={...D,rates,subscriptions,subscriptionOffer,clients,clientPlan,clientStyle,festival,bid,peak,create,restore,demoBlock,request,feedback,reviews,helper,helpers,profession,team,compare,forecast,audiencePlans,connected,plan,preview,quote,orderPlan,market,event,stats,tick,act};
 if(typeof window!=='undefined')window.Tycoon=api;
 if(typeof module!=='undefined')module.exports=api;
 })();

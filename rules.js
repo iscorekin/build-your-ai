@@ -219,14 +219,15 @@ function site(s,z=stats(s)){
   const available=siteOpen(s),index=s.build,desert=s.room===4;
   const history=s.company?.site?.history||[],running=!!s.buildLeft;
   const products=available?s.company.archive.filter(a=>a.active):[];
-  const {debt=0,earned=0}=s.company?.site||{};
+  const {debt=0,earned:rentEarned=0,subscriptionEarned=0}=s.company?.site||{};
+  const earned=rentEarned+subscriptionEarned;
   const info=z.company?.site;
   const debtTF=desert?info?.debtTF||0:z.tf*.25;
   return {available,index,desert,done:index===phases.length,reason:siteBlock(s,z),
     running,left:s.buildLeft,phase:sitePhase(index),phases:phases.map((_,i)=>sitePhase(i)),
     products,history,product:running?products.find(a=>a.id===history[index]?.id)||null:null,
     debt,debtTF:0,eta:debt?debtTF?debt/debtTF:Infinity:0,rentTF:0,rentIncome:0,...siteRates[0],...info,
-    earned,goal:siteGoal,unlocked:available&&earned>=siteGoal};
+    earned,rentEarned,subscriptionEarned,goal:siteGoal,unlocked:available&&earned>=siteGoal};
 }
 function sitePlan(s,id,z=stats(s)){
   const a=s.company?.archive.find(a=>a.active&&a.id===id);
@@ -250,8 +251,9 @@ function siteUpgrade(s,id,z=stats(s)){
   rig.on=true;rig.wires.fill(true);
   const book=s.company.site;
   const future=stats({...s,rigs:[...s.rigs,rig],company:{...s.company,site:{...book,debt:0}}});
-  const {rentRate,rentLimit,rentTF,rentIncome}=future.company.site;
-  return {ok:true,reason:'',tf:future.tf,eta:book.debt/(future.tf*.25),rentRate,rentLimit,rentTF,rentIncome};
+  const {rentRate,rentLimit,rentTF,rentIncome,subscriptionIncome}=future.company.site;
+  return {ok:true,reason:'',tf:future.tf,eta:book.debt/(future.tf*.25),
+    rentRate,rentLimit,rentTF,rentIncome,subscriptionIncome,companyIncome:future.income};
 }
 function siteStart(s,arg){
   if(arg?.index!==s.build||typeof arg?.partner!=='boolean')return 'Выбери этап стройки';
@@ -278,7 +280,9 @@ function restoreSite(s,raw){
   const debt=s.room===3?sum:bounded(raw?.debt,0,sum,sum);
   const earned=s.room===4&&!debt?bounded(raw?.earned,0,1e18):0;
   c.site={history,debt,earned};
-  if(earned>=siteGoal)c.tech=8;
+  const paid=s.room===4&&!debt?bounded(raw?.subscriptionEarned,0,1e18):0;
+  if(paid)c.site.subscriptionEarned=paid;
+  if(earned+paid>=siteGoal)c.tech=8;
 }
 function stats(s,offline=false) {
   let tf=0,watts=0,nodes=0,partnerTier=0;
@@ -357,7 +361,9 @@ function stats(s,offline=false) {
     const eta=debt?debtTF?debt/debtTF:Infinity:0;
     const rentTF=!offline&&!debt?Math.min(z.spare,tariff.rentLimit):0;
     const rentRate=tariff.rentRate*(1+big.bonus(s)),rentIncome=rentTF*rentRate;
-    company.site={...tariff,rentRate,debtTF,eta,rentTF,rentIncome};
+    const subscriptionIncome=!offline&&!debt&&s.company.subscriptions?
+      company.streams.reduce((n,a)=>n+(a.subscription?.income||0),0):0;
+    company.site={...tariff,rentRate,debtTF,eta,rentTF,rentIncome,subscriptionIncome};
     if(debtTF)company.boundary=Math.min(company.boundary,eta);
     z.serving+=debtTF;
     z.spare-=rentTF;
@@ -366,6 +372,15 @@ function stats(s,offline=false) {
     z.income+=rentIncome;
   }
   return z;
+}
+const subscriptions=(s,z=stats(s))=>Tycoon.subscriptions(s,z);
+function subscriptionPlan(s,index,id,price,z=stats(s)){
+  const before=z.income,beforeRent=z.rentIncome;
+  const {reason,book}=Tycoon.subscriptionOffer(s,index,id,price,z);
+  if(reason)return {ok:false,reason,before,beforeRent};
+  const next={...s,company:{...s.company,subscriptions:book}};
+  const after=stats(next),slot=subscriptions(next,after).slots[index];
+  return {ok:true,reason:'',slot,before,beforeRent,companyIncome:after.income,delta:after.income-before,rentIncome:after.rentIncome};
 }
 function grade(s) {
   // The terminal's answer sequence and the final reward must always agree,
@@ -405,7 +420,7 @@ function locked(s,item) {
     if(s.company&&!s.legacy)return ['Выпусти свой первый ИИ','Выпусти обновление или запусти второй ПК',
       'Разрабатывай новый ИИ на двух ПК, пока работает твой сервис',
       'Заверши городской заказ','Выполни два заказа по стране','Выиграй тендер','Выиграй тендер',
-      'Победи на фестивале','Заработай на аренде $300 млн'][item.gen]||'Откроется в продолжении кампании';
+      'Победи на фестивале','Заработай на аренде и подписках $300 млн'][item.gen]||'Откроется в продолжении кампании';
     return 'Требуется модель G'+item.gen;
   }
   if(s.room<item.room) return 'Нужно помещение «'+rooms[item.room].name+'»';
@@ -972,7 +987,9 @@ function tick(s,seconds,offline=false) {
       const {debtTF,rentIncome,eta}=z.company.site,book=s.company.site;
       book.debt=dt>=eta?0:Math.max(0,book.debt-debtTF*dt);
       book.earned+=rentIncome*dt;
-      if(book.earned>=siteGoal)s.company.tech=8;
+      const credited=z.company.site.subscriptionIncome;
+      if(credited)book.subscriptionEarned=(book.subscriptionEarned||0)+credited*dt;
+      if(book.earned+(book.subscriptionEarned||0)>=siteGoal)s.company.tech=8;
     }
     if(!offline&&z.speed){
       s.boostLeft=Math.max(0,s.boostLeft-dt);
@@ -1109,7 +1126,7 @@ function restore(raw,asCompany=raw?.version===3) {
   return s;
 }
 const restoreCompany=raw=>restore(raw,true);
-const api={projects:big.projects,projectPlan:big.projectPlan,parts,slots,first,cables,hasCable,missingCable,locked,rooms,models,phases,services,jobs,factors,awayLimit,awayFactor,career,
+const api={subscriptions,subscriptionPlan,projects:big.projects,projectPlan:big.projectPlan,parts,slots,first,cables,hasCable,missingCable,locked,rooms,models,phases,services,jobs,factors,awayLimit,awayFactor,career,
   newGame,startCompany,restore,restoreCompany,technology,loftDeal,demoDay,demoTry,site,sitePlan,siteUpgrade,act,reason,spec,stats,projectTF,tick,grade,sellPrice,deliverySeconds,capacity,canReconnect,cartSummary,pcRecipe};
 if(typeof window!=='undefined') window.Rules=api;
 if(typeof module!=='undefined') module.exports=api;

@@ -383,7 +383,7 @@ function report(s,ui,z,p){
     note('Разовая выплата +'+money(p.payout),'ai-good'):note(p.contract.limit&&!p.due?'Срок истёк':'Нужно '+p.contract.min+'/10','ai-warn'))+
    note('ИИ остался у клиента. Постоянного дохода нет.')+primary('Мои ИИ','aiTab',1);
  }else if(p.sold)right=title('Продан фонду «Из гаража»')+note('Все версии переданы инвестору. Этот ИИ больше не приносит тебе доход.')+primary('История версий','aiTab',3);
- else if(q)right=sales(p,q,z.company.streams.length>1)+goal(s,z,p,false,actionable);
+ else if(q)right=(ClientJobs.available(s)?SubscriptionsUI.sales(p,q):sales(p,q,z.company.streams.length>1))+goal(s,z,p,false,actionable);
  else right=title('В архиве')+note('Эта версия больше не отвечает пользователям.')+
   (latest&&!c.project?primary('Выпустить обновление','aiUpdate',p.id):primary('Мои ИИ','aiTab',1));
  const tone=cue==='wrong'?' ai-poor':cue==='tap'?' ai-calm':ui.aiReleased===p.id?' ai-released':'';
@@ -433,7 +433,10 @@ function home(s,ui,z){
  // Compare the displayed tenths, leaving actual earnings untouched.
  const rounded=z.company.streams.reduce((n,q)=>n+Number(q.income.toFixed(1)),0);
  const approximate=items.length>1&&fmt(rounded)!==fmt(z.company.income);
- const sum=title('Мои ИИ')+'<div class="ai-total">'+note(rent?'С арендой':z.company.festival?'С фестивалем':drain?'Временный доход':'Доход от ответов')+'<strong>'+(approximate&&!z.company.festival&&!rent?'≈':'')+earnings(rent?z:z.company)+'</strong></div>';
+ const paid=ClientJobs.available(s);
+ const heading=paid?'<div class="sub-header">'+title('Мои ИИ')+SubscriptionsUI.entry()+'</div>':title('Мои ИИ');
+ const total=rent||paid&&z.company.streams.some(k=>k.subscription);
+ const sum=heading+'<div class="ai-total">'+note(rent?'С арендой':z.company.festival?'С фестивалем':drain?'Временный доход':total?'С подписками':paid?'Доход ИИ':'Доход от ответов')+'<strong>'+(approximate&&!z.company.festival&&!rent?'≈':'')+earnings(total?z:z.company)+'</strong></div>';
  const portfolio=sum+(products||note('Здесь появятся твои работающие ИИ.'))+button('История версий','aiTab',3,'ai-link');
  const head=items[0],first=s.rigs[0];
  const upgraded=!c.project&&first.parts.gpu==='gpu4'&&first.on&&s.rigs.length===1&&(drain||own(c).length===1);
@@ -453,6 +456,7 @@ function open(s,ui,tab){
  if(tab===8)FestivalUI.open(s,ui);
  if(tab===9)ui.siteBuilder=ui.siteIndex=null;
  if(tab===10)ui.bpWho=null;
+ if(tab===11)ui.aiSubscriber=ui.aiPrice=null;
  ui.aiReport=ui.aiReleased=ui.aiStop=ui.aiBid=ui.aiSwitch=ui.aiRequestSwitch=null;
  ui.aiPrevious=ui.aiDetails=ui.aiManual=ui.aiConcept=ui.aiCancel=ui.aiTeam=false;
  if(!ui.tab&&s.company.project)window.TycoonProject?.open?.(s,ui);
@@ -460,6 +464,7 @@ function open(s,ui,tab){
 function action(s,ui,key,arg,z){
  const p=s.company.project;
  let reset=true;
+ if(SubscriptionsUI.handles(key))return SubscriptionsUI.action(s,ui,key,arg,z);
  if(key==='aiProjects'||key.startsWith('aiBig'))return ProjectUI.action(s,ui,key,arg,z);
  if(SiteUI.handles(key))return SiteUI.action(s,ui,key,arg,z);
  if(FestivalUI.handles(key))return FestivalUI.action(s,ui,key,arg,z);
@@ -543,7 +548,8 @@ function render(s,ui,z){
  const nearEvent=p?.stage==='event'&&Number(s.cash.toFixed(1))>s.cash&&
    T.event(s,z.company.tf).options.some(o=>!o.available&&o.price-s.cash<1);
  const balance=nearPrice||nearEvent?'$'+fmt(Math.floor(s.cash*100)/100,2):money(s.cash);
- const body=ui.tab===10&&ProjectUI.available(s)?ProjectUI.render(s,ui,z):
+ const body=ui.tab===11&&ClientJobs.available(s)?SubscriptionsUI.render(s,ui,z):
+  ui.tab===10&&ProjectUI.available(s)?ProjectUI.render(s,ui,z):
   ui.tab===9&&SiteUI.available(s)?SiteUI.render(s,ui,z):
   ui.tab===8&&FestivalUI.available(s)?FestivalUI.render(s,ui,z):
   ui.tab===7&&ClientJobs.available(s)?ClientJobs.render(s,ui,z):

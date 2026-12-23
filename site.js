@@ -36,7 +36,7 @@ function agenda(s){
 }
 function goal(s,z,update){
  const d=R.site(s,z);
- const tip=d.desert?d.debt?'До аренды · '+time(d.eta):'Партнёр платит '+rate(d.rentIncome):
+ const tip=d.desert?d.debt?'До аренды · '+time(d.eta):d.subscriptionIncome?'Аренда · '+rate(d.rentIncome):'Партнёр платит '+rate(d.rentIncome):
    d.done?'Серверный зал готов!':d.running?d.phase.name+' · ИИ на стройке':
    d.index?'Готово '+d.index+'/7 · '+d.phase.name:'Построй свой комплекс в пустыне за 7 этапов.';
  return note(tip)+(ProjectUI.available(s)?primary(ProjectUI.agenda(s),'aiProjects')+button(agenda(s),'aiSite'):primary(agenda(s),'aiSite'))+
@@ -109,8 +109,9 @@ function desert(s,z,d){
   (debt?pair('Отработка · 25%',Number.isFinite(d.eta)?time(d.eta):'Пауза')+meter(1-d.debt/d.history.reduce((n,a)=>n+(a.partner?a.work:0),0))+
     note('После отработки партнёр начнёт покупать свободную мощность.'):
     pair('Аренда',rate(d.rentIncome))+note(fmt(d.rentTF)+' TF · '+rate(d.rentRate)+' за 1 TF'))+
-   pair('Доход от аренды',money(d.earned))+meter(d.earned/d.goal)+
-   note(d.unlocked?'Открыта гидростойка 6400!':'Для гидростойки 6400 · '+money(d.goal));
+   (!debt&&d.subscriptionIncome?pair('Подписки',rate(d.subscriptionIncome)):'')+
+   pair('Аренда и подписки',money(d.earned))+meter(d.earned/d.goal)+
+   note(d.unlocked?'Открыта гидростойка 6400!':'После отработки · '+money(d.goal)+' для гидростойки 6400');
  const purchased=id=>s.orders.some(o=>o.id===id||o.id===id+'x4')||s.rigs.some(r=>r.parts.gpu==='gpu'+id.slice(4));
  const next=d.unlocked&&(d.rig!=='rack1600'||s.cash>=R.parts.rack6400.price||purchased('rack6400'));
  const id=next?'rack6400':'rack3200',kit=R.parts[id];
@@ -119,9 +120,10 @@ function desert(s,z,d){
    connect(s);
  else if(d.rig===id){
    const rest=Math.max(0,d.goal-d.earned);
+   const income=d.rentIncome+(d.subscriptionIncome||0);
    right=title(d.unlocked?'Пустыня зарабатывает!':'Мощность на продажу')+
-     note(d.unlocked?'Партнёр покупает до '+fmt(d.rentLimit)+' TF. Проверь эту стойку на фестивале.':'Ещё '+money(rest)+' от аренды откроют гидростойку 6400.')+
-     (d.unlocked?primary('На фестиваль','aiContest'):primary('Мои ИИ','aiTab',1));
+     note(d.unlocked?'Партнёр покупает до '+fmt(d.rentLimit)+' TF. Проверь эту стойку на фестивале.':'Ещё '+money(rest)+' от аренды или подписок'+(income?' · ≈ '+time(rest/income):''))+
+     (d.unlocked?primary('На фестиваль','aiContest'):primary('Подписки','aiSubscriptions'));
  }else{
    const q=R.siteUpgrade(s,id,z);
    const reserved=s.orders.some(o=>o.id===id||o.id===id+'x4');
@@ -135,9 +137,11 @@ function desert(s,z,d){
    const hint=reserved||target>=0?note('Подключи стойку, чтобы поднять тариф.'):
      lack?note('Ещё '+money(lack)+(Number.isFinite(wait)?' · ≈ '+time(wait)+' при этом доходе':'')):
      note('После доставки подключи стойку, чтобы поднять тариф.');
+   const paid=base.company.streams.some(k=>k.subscription);
    right=title(kit.name)+
      (q.ok?(debt?pair('Отработка',time(d.eta)+' → '+time(q.eta)):'')+
-        pair(debt?'Потом аренда':'Аренда',rate(base.company.site.rentIncome)+' → '+rate(q.rentIncome)):note(esc(q.reason)))+
+        (paid?pair(debt?'Потом весь доход':'Вся компания',rate(base.income)+' → '+rate(q.companyIncome)):
+         pair(debt?'Потом аренда':'Аренда',rate(base.company.site.rentIncome)+' → '+rate(q.rentIncome))):note(esc(q.reason)))+
      hint+link;
  }
  return split(left,right+(ProjectUI.available(s)?button('Большие проекты','aiProjects'):''));

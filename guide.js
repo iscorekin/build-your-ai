@@ -134,6 +134,7 @@ function traffic(streams){
    const fresh=Math.min(q.served,q.demand);
    a.served+=q.served;a.fresh+=fresh;a.demand+=q.demand;a.queue+=q.queue;
    if(q.served)a.income+=(q.publicIncome??q.income)*fresh/q.served;
+   if(q.subscription)a.income+=q.subscription.income;
    if(q.client){
      a.income+=q.client.income;a.fresh+=q.client.served;
      a.served+=q.client.served;a.demand+=q.client.demand;
@@ -261,7 +262,7 @@ function guide(s,ui,z){
    if(!project&&!s.legacy){
      const own=s.company.archive.filter(x=>!x.contract);
      const text=!own.some(x=>x.active)?'На монитор · выпусти ИИ для дохода':
-       s.company.festival?.live?.best>.5&&!s.company.festival.live.id?(s.room===4?s.company.site?.earned>0?'На монитор · большие проекты':'На монитор · аренда мощностей':'На монитор · стройка века'):
+       s.company.festival?.live?.best>.5&&!s.company.festival.live.id?(s.room===4?s.company.site?.earned>0||s.company.site?.subscriptionEarned>0?'На монитор · большие проекты':'На монитор · пустыня':'На монитор · стройка века'):
        s.company.clients?.level===3?'На монитор · фестиваль':
        s.room>=1&&s.company.demo?.best===3?'На монитор · большие клиенты':
        s.room===1?'На монитор · демо-день '+R.demoDay(s).count+'/3':

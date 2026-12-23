@@ -250,10 +250,11 @@ function projection(s,p,q,tf,detail){
  const label=(update?'Доход '+version(p):'Доход ИИ')+' · без очереди';
  const heading='<span class="wb-metric">'+label+(update?'<u>'+(compare?'Свернуть':'Подробнее')+'</u>':'')+'</span>';
  const income='<strong class="wb-income'+(b.income<a.income?' wb-loss':'')+'">'+(update?change(a.income,b.income):'≈'+rate(b.income))+'</strong>';
- const people='<span class="wb-users">'+(b.client?esc(ClientJobs.names[b.client.index]):'Аудитория '+(update?a.users+' → ':'')+b.users)+'</span>';
+ const paid=b.subscription;
+ const people='<span class="wb-users">'+(paid?'Спрос на подписку · '+fmt(a.subscription?.next||0,0)+' → ≈'+fmt(paid.next,0):b.client?esc(ClientJobs.names[b.client.index]):'Аудитория '+(update?a.users+' → ':'')+b.users)+'</span>';
  const stream=b.client||b;
  const measure='<span class="ai-throughput'+(b.limited?' wb-loss':'')+'">'+fmt(stream.served)+' из '+fmt(stream.demand)+' отв/с</span>';
- let flow='<span class="wb-flow">'+people+measure+'</span>';
+ let flow='<span class="wb-flow">'+people+(paid?'':measure)+'</span>';
  if(compare){
    const {before,after,demand}=compare;
    const all=Math.min(before.served,after.served)>=demand-1e-7;
@@ -266,6 +267,11 @@ function projection(s,p,q,tf,detail){
 }
 function tradeoff(q){
  const {before:a,after:b,crowded,limited}=q;
+ if(b.subscription){
+   const total='Компания сейчас · '+(money(a.totalIncome)===money(b.totalIncome)?'':money(a.totalIncome)+' → ≈')+rate(b.totalIncome);
+   const why=b.subscription.limited?'Не хватает мощности. Усиль ПК.':esc(b.subscription.reason);
+   return note(total+'<br>'+why,(b.totalIncome<a.totalIncome?'ai-warn ':'')+'wb-pressure wb-paid');
+ }
  if(!b.companyServed)return '';
  // Report cannibalisation or contention only when it affects the portfolio.
  const rivals=a.companyIncome-a.income>b.companyIncome-b.income+.005;

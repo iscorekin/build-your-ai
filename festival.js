@@ -275,6 +275,6 @@ function render(s,ui,z){
  const right=ui.aiAir?concert(s,ui,f,tf,p):result?outcome(s,ui,f):offer(s,ui,f,tf);
  return '<div class="demo-day fest-board'+(ui.aiAir?' fest-live':'')+'">'+split(left,right)+'</div>';
 }
-window.FestivalUI={available,agenda,handles,action,open,goal,render};
+window.FestivalUI={available,agenda,handles,action,open,goal,render,blitz};
 })();
 

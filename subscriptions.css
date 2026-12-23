@@ -1,0 +1,95 @@
+/* The split is always the live race on the left and a reversible quote on the right. */
+.sub-header,.sub-sales>span,.sub-standing,.sub-offer,.sub-expect,.sub-effect,.sub-total,.sub-rivals{
+ display:flex;align-items:center;justify-content:space-between;gap:.4em;min-width:0
+}
+#panel.company .sub-link{
+ background:#9bf4dd;box-shadow:0 2px #19746b;color:#112e45;font-size:.93em;padding:.35em .74em;min-height:36px
+}
+.sub-sales{display:grid;gap:.25em}
+.sub-sales .ai-sales{justify-content:space-between;gap:.2em;padding-bottom:.4em}
+.sub-sales .ai-sales strong{font-size:1.45em}
+.sub-sales>span{font-weight:500;font-size:.93em}
+.sub-sales b{white-space:nowrap}
+.sub-board{display:grid;min-height:100%;grid-template-columns:minmax(0,1fr)}
+.sub-board .ai-pair{grid-template-columns:44% 56%}
+.sub-board .ai-monitor,.sub-board .ai-control{gap:clamp(8px,1.65vh,16px);padding:clamp(14px,2.6vh,24px)}
+.sub-board .ai-monitor{background:radial-gradient(ellipse at 105% 0%,#4a244b,transparent 61%),#112e45;justify-content:center}
+.sub-standing strong{font-size:1.18em;color:white;letter-spacing:-.03em}
+.sub-clock{font-weight:600;white-space:nowrap;font-size:.95em}
+.sub-rivals{color:#7ef9d8;font-size:.95em}
+.sub-rivals span+span{color:#c1d4e4}
+.sub-rivals span:last-child{color:#ffaf98}
+.sub-rows{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;gap:.65em;overflow-y:auto;scrollbar-width:thin;max-height:max(47vh,14em);padding-bottom:2px}
+#panel.company .sub-line,#panel.company .sub-missing{
+ display:grid;grid-template-columns:auto minmax(0,1fr) auto;text-align:left;gap:.35em .6em;
+ color:#fff;background:#203d55;box-shadow:none;border:1px solid #618096;padding:.52em .7em;line-height:1.15
+}
+#panel.company .sub-missing{grid-template-columns:1fr auto;border-style:dashed;background:none;color:#b9e8eb}
+#panel.company .sub-line.selected{background:#285779;border-color:#ffdc76;box-shadow:inset 0 0 0 1px #ffdc76}
+.sub-line .ai-face{width:2.55em;height:2.55em}
+.sub-line b,.sub-offer b{display:flex;min-width:0;gap:.25em;white-space:nowrap}
+.sub-board bdi{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sub-board .sub-reason bdi{display:inline-block;max-width:8em;vertical-align:bottom}
+.sub-identity small{display:block;color:#c9e2f3;font-size:.91em;font-weight:500;margin-top:.15em}
+.sub-share{color:#87ffdc;white-space:nowrap;text-align:right}
+.sub-share small{display:block;font-size:.87em;font-weight:500;color:#ffe595}
+.sub-meter{display:flex;position:relative;grid-column:1/-1;border-radius:6px;background:repeating-linear-gradient(-60deg,#ff9878 0 4px,#f47f67 4px 8px);height:.55em}
+.sub-meter::after{content:'';background:#fff;border:1px solid #213448;position:absolute;left:50%;top:-3px;bottom:-3px;width:3px;border-radius:3px}
+.sub-meter i{background:#4ff3c4;border-radius:6px 0 0 6px}
+@media(prefers-reduced-motion:no-preference){.sub-meter i{transition:width .3s ease-out}}
+.sub-riposte{display:flex;align-items:center;gap:.75em;font-weight:500}
+.sub-riposte b{color:#ffb899}
+.sub-riposte .fest-blitz{width:3.2em}
+.sub-offer b{font-size:1.27em}
+.sub-offer span{white-space:nowrap;font-size:.9em;color:#364861}
+.sub-prices,.sub-actions{display:flex;align-items:stretch;gap:.48em}
+#panel.company .sub-price{flex:1;display:flex;flex-direction:column;padding:.65em .2em;gap:.28em;min-width:0}
+.sub-price span{font-size:1.14em}
+.sub-price small{font-size:.9em;font-weight:550;color:#344b61}
+.sub-expect b{color:#18506f;font-size:1.15em;white-space:nowrap}
+.sub-expect{flex-wrap:wrap;row-gap:0}
+.sub-expect span{display:flex;gap:.25em;white-space:nowrap;min-width:0}
+.sub-reason{line-height:1.2;font-weight:500}
+.sub-bill{border-block:1px solid #12344433;padding:.72em 0;display:grid;gap:.3em}
+.sub-total strong{font-size:1.23em;white-space:nowrap;letter-spacing:-.035em}
+.sub-effect,.sub-rent{font-weight:550;font-size:.94em}
+.sub-rent{color:#983811}
+.sub-actions>button:first-child{flex:1}
+.sub-actions>button:last-child{flex:1.7}
+#panel.company .sub-off{background:none;box-shadow:none;border-color:#95acb8;color:#285170}
+#panel.company .sub-board button:focus-visible{outline:3px solid #1ea3ff;outline-offset:-3px}
+@media(max-height:450px),(max-width:700px){
+ .sub-board .ai-monitor,.sub-board .ai-control{padding:10px;gap:8px}
+ .sub-board .ai-monitor{justify-content:space-between}
+ .sub-rows{gap:6px;max-height:max(46vh,12.5em)}
+ #panel.company .sub-line{padding:.4em .55em;gap:.3em .55em}
+ .sub-riposte .fest-blitz,.sub-line .ai-face{width:2.2em;height:2.2em}
+ .sub-bill{padding:.48em 0}
+ .sub-total strong{font-size:1.12em}
+ #panel.company .sub-price{padding:.46em .12em;gap:.15em}
+ #panel.company .sub-link{min-height:31px;padding:.28em .56em}
+}
+@media(max-height:355px),(max-width:655px){
+ .sub-board .ai-pair{grid-template-columns:43% 57%}
+ .sub-board .ai-monitor,.sub-board .ai-control{padding:7px 9px;gap:5px}
+ .sub-rows{gap:5px;max-height:45vh}
+ .sub-standing strong,.sub-offer b{font-size:1.08em}
+ .sub-riposte,.sub-clock,.sub-rivals,.sub-reason,.sub-effect,.sub-rent,.sub-price small,.sub-offer span{font-size:.9em}
+ .sub-riposte{gap:6px;line-height:1.07}
+ .sub-line .ai-face,.sub-riposte .fest-blitz{width:1.94em;height:1.94em}
+ .sub-identity small{margin:0}
+ #panel.company .sub-line{padding:4px 6px;gap:3px 5px;font-size:.96em}
+ .sub-meter{height:5px}
+ #panel.company .sub-price{padding:.25em 0;min-height:39px;gap:.12em}
+ .sub-price span,.sub-expect b{font-size:1.03em}
+ .sub-expect span{font-size:.92em}
+ .sub-expect:has(b+span){column-gap:3px}
+ .sub-bill{gap:.16em;padding:.35em 0}
+ .sub-total strong{font-size:1em}
+ #panel.company .sub-actions button{padding:.34em .4em;min-height:34px}
+ #panel.company .sub-link{min-height:27px;font-size:.91em}
+ .sub-sales .ai-sales strong{font-size:1.18em}
+ .sub-sales{gap:2px}
+ .sub-sales>span{font-size:.9em;line-height:1.09}
+ .ai-launch .ai-control:has(.sub-sales){gap:4px;padding:6px 8px}
+}

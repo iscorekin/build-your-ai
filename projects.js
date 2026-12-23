@@ -37,7 +37,7 @@ function createProjects(career,skills,stats){
      ({icon,kind,skillIndex,skill:skills[skillIndex],title,rule,result}))};
  });
  const int=(n,cap)=>Number.isInteger(n)&&n>=0&&n<=cap;
- const available=s=>!!(s.room===4&&!s.legacy&&s.company?.site?.earned>0);
+ const available=s=>!!(s.room===4&&!s.legacy&&(s.company?.site?.earned>0||s.company?.site?.subscriptionEarned>0));
  const bonus=s=>(s.company?.big?.best.length||0)/10;
  function makeBoard(run,errors){
    const [icon,kind,,,,,labels,info]=rows[run.index][run.step];

@@ -3,7 +3,7 @@
 const R=Rules,{fmt,money}=SiliconGuide;
 const {esc,button,primary,actions,face,version,open:terminal}=TycoonUI;
 const {symbol,picture}=ProjectArt;
-const available=s=>!s.legacy&&s.room===4&&s.company?.site?.earned>0;
+const available=s=>!s.legacy&&s.room===4&&(s.company?.site?.earned>0||s.company?.site?.subscriptionEarned>0);
 function agenda(s){
  const b=s.company.big;
  if(b?.run&&b.run.step<3)return 'Продолжить проект · '+(b.run.step+1)+'/3';
