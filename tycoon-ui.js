@@ -31,11 +31,6 @@ function face(i){
 function product(p,extra=''){
  return '<div class="ai-id">'+face(p.icon)+'<div>'+title(esc(p.name)+' · '+version(p))+note(term(p))+'</div>'+extra+'</div>';
 }
-function trend(s){
- if(s.company.tech<0)return '';
- const market=T.market(s);
- return note(esc(market.name)+' · '+esc(T.topics[market.topic])+' <b>+40%</b> · '+time(market.left),'ai-market');
-}
 const choice=(list,index,key)=>actions(...list.map((x,i)=>button(esc(x),key,i,i===index?'ai-on':'')));
 function allocation(p){
  return T.skills.map((skill,i)=>'<div class="ai-dial"><b>'+esc(skill)+'</b><div>'+
@@ -538,5 +533,5 @@ function render(s,ui,z){
   (first?'<span class="ai-spacer"></span>':'<small>'+balance+'</small>'+button(icon('shop'),'shop','','ai-store','Магазин'))+
   button(icon('close'),'close','','close',s.room?'В зал':'В гараж')+'</header><article>'+body+'</article>';
 }
-window.TycoonUI={render,boostPC,action,open,releaseCue,button,primary,note,actions,split,title,version,latency,term,face,product,trend,esc,choice,allocation,contract,power,roster,teammate,shares,shareButtons,powerNote,duration};
+window.TycoonUI={render,boostPC,action,open,releaseCue,button,primary,note,actions,split,title,version,latency,term,face,product,esc,choice,allocation,contract,power,roster,teammate,shares,shareButtons,powerNote,duration};
 })();

@@ -41,6 +41,13 @@ function replace(c,slot){
  c.history=c.history.slice(-5);
  c.board[slot]=offer(++c.serial,slot,card);
 }
+function defaultName(c,p){
+ const base=D.examples[p.type*3+p.topic][0];
+ const used=new Set(c.archive.filter(a=>!a.contract).map(a=>a.name.toLowerCase()));
+ let name=base;
+ for(let i=2;used.has(name.toLowerCase());i++)name=base+' '+i;
+ return name;
+}
 function draft(c,contract=null,prev=null){
  const {type,topic,audience}=contract||prev||{type:0,topic:0,audience:0};
  return {type,topic,audience,contract,...(contract?{}:{rolePolicy:36}),
@@ -373,6 +380,14 @@ function forecast(s,p,tf){
  const crowded=others.some(a=>a.topic===p.topic&&a.audience===p.audience);
  return {before,after,bonus:feedback(s,p)?.bonus||0,crowded,limited:after.companyLimited};
 }
+function audiencePlans(s,p,tf){
+ if(!p||p.id||p.contract||p.version||p.stage!=='draft'||s.company.tech<0)return [];
+ return D.audiences.map((_,audience)=>{
+   const f=forecast(s,{...p,audience},tf);
+   const before=f.before.companyIncome,after=f.after.companyIncome;
+   return {audience,before,after,delta:after-before,crowded:f.crowded,limited:f.limited};
+ });
+}
 // A draft has not encountered its event yet. A running job already includes
 // the selected helper, any event cost, fixes and work completed since launch.
 function allocation(c,p,tf,share){
@@ -464,10 +479,11 @@ function edit(s,p,arg){
    next.points=arg.points.slice();
    next.styleChosen=true;
  }
- const autoName=p.name===example(p)[0];
  Object.assign(p,next);
- if('name' in arg)p.name=clean(arg.name)||example(p)[0];
- else if(autoName)p.name=example(p)[0];
+ if('name' in arg){
+   p.name=clean(arg.name)||(locked?example(p)[0]:defaultName(c,p));
+   delete p.autoName;
+ }else if(p.autoName&&('type' in next||'topic' in next))p.name=defaultName(c,p);
  return '';
 }
 function act(s,key,arg,z){
@@ -486,6 +502,10 @@ function act(s,key,arg,z){
      if(key==='aiUpdate'&&product?.sold)return 'Этот ИИ уже продан';
      if(key==='aiUpdate'&&(!product||product!==recent(c,product)))return 'Выбери последнюю версию';
      c.project=draft(c,key==='aiSign'?offer:null,key==='aiUpdate'?product:null);
+     if(key==='aiNew'){
+       c.project.autoName=true;
+       c.project.name=defaultName(c,c.project);
+     }
      break;
    case 'aiHelper':
      if(c.count<2||p?.stage!=='draft')return 'Выбери помощника до обучения';
@@ -517,6 +537,7 @@ function act(s,key,arg,z){
    case 'aiStart':
      if(p?.stage!=='draft')return 'Сначала выбери проект';
      if(!tf)return 'Включи ПК';
+     delete p.autoName;
      p.total=p.left=work(c,p);
      const redundant=c.count%6===1&&role(c,p)===0;
      p.stage=!p.contract&&!redundant&&c.count%2===1?'event':'training';
@@ -610,6 +631,7 @@ function restore(s,raw){
  // Resolve references only after restoring the whole archive and its grades.
  for(const a of c.archive)if(current(a))a.reviews=reviewsFor({company:c},a,a);
  c.project=readProject(raw.project);
+ if(c.project?.stage==='draft'&&!c.project.contract&&!c.project.version&&c.tech>=0&&raw.project.autoName===true)c.project.autoName=true;
  if(c.project&&!c.project.contract&&sold.has(c.project.line))c.project=null;
  if(c.project?.helper){
    const prior=assigned(c,c.project);
@@ -623,7 +645,7 @@ function restore(s,raw){
  }
  return c;
 }
-const api={...D,rates,create,restore,demoBlock,request,feedback,reviews,helper,helpers,profession,team,compare,forecast,connected,plan,preview,quote,market,event,stats,tick,act};
+const api={...D,rates,create,restore,demoBlock,request,feedback,reviews,helper,helpers,profession,team,compare,forecast,audiencePlans,connected,plan,preview,quote,market,event,stats,tick,act};
 if(typeof window!=='undefined')window.Tycoon=api;
 if(typeof module!=='undefined')module.exports=api;
 })();

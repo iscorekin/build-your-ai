@@ -34,7 +34,6 @@
 .wb-choose{display:grid;place-items:center;color:#6a655e;min-height:44px}
 #panel.company .wb .prime{font-size:1.04em}
 .wb-modes{display:grid;grid-template-columns:1fr 1fr;gap:9px}
-.wb-delta{font-weight:500;color:var(--sea);line-height:1.35;font-size:.9em}
 .wb-design{display:grid;gap:calc(var(--gap)*.72)}
 .wb-design>.ai-note{color:var(--ink);font-weight:660}
 .wb-design>.ai-buttons+.ai-note{margin-top:.42em}
@@ -92,7 +91,6 @@
 .wb-verdict b.ai-warn{color:#a73018}
 .wb-update .prime{flex:1}
 .wb .wb-hint{color:#ffda87}
-.wb:has(.wb-verdict) .wb-delta{color:#e1f5ff}
 .wb:has(.wb-verdict[data-met="no"]) .ai-reply{background:#ffebce;color:#6a3314}
 .wb:has(.wb-verdict[data-met="no"]) .ai-reply b{color:#804320}
 @media(max-height:425px),(max-width:655px){
@@ -104,11 +102,9 @@
  .wb:has(.wb-verdict) .ai-monitor,.wb:has(.wb-verdict) .ai-control{gap:4px;padding:7px 9px}
  .wb-update{gap:6px}
  .wb-verdict{font-size:.92em}
- .wb:has(.wb-verdict) .wb-delta{line-height:1.2;letter-spacing:-.025em}
  .wb .ai-throughput{text-wrap:balance}
  .wb:has(.wb-verdict) .ai-feedback{font-size:.95em}
 }
-.wb-delta .ai-throughput strong{display:block;color:#80f4d8}
 .wb-first .wb-talk .ai-reply{transition:background-color .3s,color .3s}
 @media(prefers-reduced-motion:reduce){.wb-first .wb-talk .ai-reply{transition:none}}
 
@@ -133,7 +129,7 @@
 .wb-test .ai-face{width:2.5em;height:2.5em}
 .wb-test bdi{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wb-test>b,#panel.company .wb-test .wb-rename{flex:1;min-width:0;display:flex;gap:.3em;justify-content:flex-start;align-items:baseline;text-align:left;font-size:1.08em;text-decoration:none;color:#fff}
-.wb-test small{color:var(--sea);font-weight:500;text-decoration:underline;text-underline-offset:.18em}
+.wb-test small{white-space:nowrap;color:var(--sea);font-weight:500;text-decoration:underline;text-underline-offset:.18em}
 .wb-versions{gap:.26em;flex:none}
 #panel.company .wb-versions button{min-width:3.35em;min-height:2.45em;padding:.3em .45em;box-shadow:none;border:1px solid #ffffff30;background:#315770;color:white}
 #panel.company .wb-versions .ai-on{background:#ffe28e;color:#152a40}
@@ -206,4 +202,47 @@
  .wb-power .ai-rate{font-size:.92em;letter-spacing:-.02em}
  .wb-power .ai-power-note{font-size:.94em}
  #panel.company .wb-loft-row button{padding:.22em .28em;font-size:.94em}
+}
+
+/* A new product has one editable identity and one company-wide forecast. */
+.wb-identity{display:contents}
+.wb-business .wb-identity{display:flex;align-items:center;gap:.6em}
+.wb-business .wb-identity label{flex:none;font-weight:650}
+.wb-business #aiName{min-width:0;flex:1}
+.wb-business .wb-talk .ai-ask{max-width:none;width:100%;line-height:1.23}
+.wb-business .wb-price{margin-top:-.2em}
+.wb-company{display:grid;gap:.25em;border-top:1px solid #adcadd50;padding-top:.65em}
+.wb-company>span{font-size:.9em;color:#cce5ee}
+.wb-company>strong{font-size:1.15em;color:var(--sea)}
+.wb-company .wb-competition{color:#ffc994}
+.wb-rival{white-space:nowrap}
+.wb-rival bdi{display:inline-block;vertical-align:bottom;max-width:8em;overflow:hidden;text-overflow:ellipsis}
+.wb-business .wb-design>.ai-note{display:flex;align-items:center;justify-content:space-between}
+.wb-hot{font-size:.96em;color:#915120}
+.wb-payer{font-weight:700;margin-top:.5em;font-size:1.11em}
+.wb-payer .ai-note{font-weight:530;font-size:.84em}
+#panel.company .wb-business button[data-do=aiAudience]{
+ flex-direction:column;gap:.15em;overflow-wrap:normal;padding:.5em .18em
+}
+.wb-business .wb-delta{font-size:1.15em;font-weight:730;color:#006652;white-space:nowrap}
+.wb-business .wb-negative{color:#9b291a}
+.wb-business .wb-flat{color:#374e62}
+@media(max-height:450px),(max-width:780px){
+ .wb-business .wb-design{gap:6px}
+ .wb-business .wb-design>.ai-buttons+.ai-note,.wb-payer{margin-top:.2em}
+ .wb-company{padding-top:.46em}
+}
+@media(max-height:355px),(max-width:655px){
+ .wb-business .ai-monitor,.wb-business .ai-control{gap:6px;padding:7px 9px}
+ .wb-business .wb-identity{gap:.4em}
+ .wb-business #aiName{padding:.32em .38em}
+ .wb-business .wb-talk .ai-ask{padding:.43em .64em}
+ .wb-business .wb-talk b{margin-bottom:.12em}
+ .wb-business .wb-price{font-size:.92em}
+ .wb-company{gap:.15em;padding-top:.36em}
+ .wb-company>strong{font-size:1.06em}
+ .wb-company .wb-competition{line-height:1.15}
+ .wb-business .wb-payer{font-size:1.02em}
+ .wb-business .wb-design{gap:4px}
+ #panel.company .wb-business button[data-do=aiAudience]{padding:.36em .1em}
 }

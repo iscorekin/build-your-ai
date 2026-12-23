@@ -2,7 +2,7 @@
 'use strict';
 const T=Tycoon,{time,money,fmt}=SiliconGuide;
 const {button,primary,note,actions,split,title,version,latency,face,esc,choice,allocation,
-  contract,power,roster,teammate,trend,shares,shareButtons,powerNote,duration}=TycoonUI;
+  contract,power,roster,teammate,shares,shareButtons,powerNote,duration}=TycoonUI;
 const firstStyles=[[3,2,1],[2,2,2]];
 const recipes=[[3,2,1],[2,3,1],[2,1,3],[2,2,2]];
 const audienceGenitive=['студентов','разработчиков','компаний'];
@@ -46,27 +46,48 @@ function suggest(s,focus){
  // choosing Balance repeatedly still introduces all three team roles.
  const recent=([,,target])=>own.find(a=>a.audience===target)?.id||0;
  const [type,topic,audience]=options.sort((a,b)=>occupied(a)-occupied(b)||recent(a)-recent(b))[0];
- const base=T.examples[3*type+topic][0];
- let name=base;
- for(let n=2;own.some(a=>a.name===name);n++)name=base+' '+n;
  const icon=T.icons.findIndex((_,i)=>!live.some(a=>a.icon===i));
- return Rules.act(s,'aiEdit',{type,topic,audience,name,icon:icon<0?(own[0].icon+1)%T.icons.length:icon});
+ return Rules.act(s,'aiEdit',{type,topic,audience,icon:icon<0?(own[0].icon+1)%T.icons.length:icon});
 }
-function concept(s,p,v){
- const first=s.company.tech<0;
- const blocked=first||p.version;
- const rival=s.company.archive.find(a=>a.active&&a.line!==p.line&&a.topic===p.topic&&a.audience===p.audience);
- const name='<label for="aiName">Имя твоего ИИ</label><input id="aiName" type="text" autocomplete="off" maxlength="24" value="'+esc(p.name)+'">'+
+function identity(p){
+ return '<div class="wb-identity"><label for="aiName">Имя твоего ИИ</label><input id="aiName" type="text" autocomplete="off" maxlength="24" value="'+esc(p.name)+'"></div>'+
    actions(...T.icons.map((n,i)=>button(face(i),'aiIcon',i,'ai-icon'+(p.icon===i?' ai-on':''),n)));
- const who=blocked?title(first?'Помощник для студентов':'Новая версия '+version(p))+
-  note(first?'Студенты платят за каждый ответ.':'Новая версия заменит прошлую. Часть клиентов останется.'):
-  '<div class="wb-design">'+note('Кому помогаем?')+choice(T.audiences,p.audience,'aiAudience')+
-    note('Что создаём?')+choice(T.types,p.type,'aiType')+
-    note('На какую тему?')+choice(T.topics,p.topic,'aiTopic')+'</div>';
- return wrap(badge(s,p)+name+(blocked?'':note(esc(T.audiences[p.audience])+' платят $'+fmt(T.rates[p.audience],3)+' за ответ','wb-price')+trend(s)),
-  who+(blocked?'<div class="ai-ask">'+esc(v.prompt)+'</div>':'')+
+}
+const cashRate=x=>'$'+fmt(Math.round(x*100+1e-7)/100,2);
+function audienceButton(p,q){
+ const amount=Math.abs(q.delta),flat=amount<.005;
+ const sign=flat?amount>1e-7?'≈':'':q.delta<0?'−':'+';
+ const label='<b>'+esc(T.audiences[q.audience])+'</b><span class="wb-delta'+(flat?' wb-flat':q.delta<0?' wb-negative':'')+'">'+
+   sign+cashRate(flat?0:amount)+'/с</span>';
+ return button(label,'aiAudience',q.audience,p.audience===q.audience?'ai-on':'');
+}
+function business(s,p,v,tf){
+ const variants=T.audiencePlans(s,p,tf);
+ const plan=variants[p.audience],market=T.market(s);
+ const rivals=plan.crowded?s.company.archive.filter(a=>a.active&&a.topic===p.topic&&a.audience===p.audience):[];
+ const name=rivals.length?'<span class="wb-rival">«<bdi title="'+esc(rivals[0].name)+'">'+esc(rivals[0].name)+'</bdi>»</span>':'';
+ const competition=rivals.length?'Делит клиентов с '+name+(rivals.length>1?' и ещё '+(rivals.length-1)+' ИИ':'')+'.':'';
+ const load=!tf?'Включи ПК для ответов.':plan.limited?'Не хватает мощности ПК.':'';
+ const warning=competition||load?note(competition+(competition&&load?' ':'')+load,'wb-competition'):'';
+ const question='<div class="wb-talk"><div class="ai-ask"><b>Пример вопроса</b><span class="wb-question">'+esc(v.prompt)+'</span></div></div>';
+ const tariff=note(esc(T.audiences[p.audience])+' платят $'+fmt(T.rates[p.audience],3)+' за ответ','wb-price');
+ const summary='<div class="wb-company"><span>Прогноз при текущем спросе</span>'+
+    '<strong>Твой доход '+cashRate(plan.before)+' → ≈'+cashRate(plan.after)+'/с</strong>'+warning+'</div>';
+ const design='<div class="wb-design">'+note('Что создаём?')+choice(T.types,p.type,'aiType')+
+    note('Тема <span class="wb-hot">Спрос · '+esc(T.topics[market.topic])+' +40% · '+time(market.left)+'</span>')+choice(T.topics,p.topic,'aiTopic')+
+    '<div class="wb-payer">Кто платит за ответы?'+note('Изменение дохода компании')+'</div>'+
+    actions(...variants.map(q=>audienceButton(p,q)))+'</div>';
+ return wrap(identity(p)+question+tariff+summary,design+primary('Выбрать стиль ответа','aiProject'),'wb-concept wb-business');
+}
+function concept(s,p,v,tf){
+ const first=s.company.tech<0;
+ if(!first&&!p.version)return business(s,p,v,tf);
+ const rival=s.company.archive.find(a=>a.active&&a.line!==p.line&&a.topic===p.topic&&a.audience===p.audience);
+ const who=title(first?'Помощник для студентов':'Новая версия '+version(p))+
+  note(first?'Студенты платят за каждый ответ.':'Новая версия заменит прошлую. Часть клиентов останется.');
+ return wrap(badge(s,p)+identity(p),who+'<div class="ai-ask">'+esc(v.prompt)+'</div>'+
    (rival?note('Поделит клиентов с «'+esc(rival.name)+'»','ai-warn'):'')+
-   primary(blocked?'Готово':'Попробовать на вопросе','aiProject'),'wb-concept');
+   primary('Готово','aiProject'),'wb-concept');
 }
 function train(s,z,v){
  return Rules.projectTF(s,z)?primary('Обучить'+(s.company.project.version?' '+version(s.company.project):'')+' · '+time(v.eta),'aiStart'):power(s,z);
@@ -145,7 +166,7 @@ function trial(p,ui,old,q,editing){
  const versions=old?'<div class="wb-versions">'+[old,p].map((a,i)=>
    button(version(a),'aiWizardVersion',i,(i===(previous?0:1)?'ai-on':''),'Ответ '+version(a))).join('')+'</div>':'';
  const who='<bdi>'+esc(p.name)+'</bdi>';
- const label=editing?button(who+' <small>Изменить</small>','aiConcept','','ai-link wb-rename'):'<b>'+who+'</b>';
+ const label=editing?button(who+' <small>'+(old?'Изменить':'Изменить идею')+'</small>','aiConcept','','ai-link wb-rename'):'<b>'+who+'</b>';
  return '<div class="wb-test">'+face(p.icon)+label+versions+'</div>'+
    '<div class="ai-dialog wb-talk"><div class="ai-ask"><b>'+persona[p.audience]+'</b>'+esc(v.prompt)+'</div>'+
    '<div aria-live="polite" class="ai-reply'+(previous?' wb-past':'')+'"><b class="ai-latency">'+
@@ -198,7 +219,7 @@ function render(s,ui,z){
  const c=s.company,p=c.project,editing=p.stage==='draft';
  const tf=editing?Rules.projectTF(s,z):z.company.tf,v=T.preview(s,p,tf);
  if(editing&&ui.aiTeam)return roster(s,p,z);
- if(editing&&ui.aiConcept&&!p.contract)return concept(s,p,v);
+ if(editing&&ui.aiConcept&&!p.contract)return concept(s,p,v,tf);
  if(editing&&c.tech<0)return first(s,p,z,v);
  const old=p.version&&c.archive.find(a=>a.line===p.line&&a.version===p.version-1);
  const feedback=old&&T.feedback(s,p);
