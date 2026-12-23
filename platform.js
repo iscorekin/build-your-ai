@@ -5,7 +5,7 @@
   const KEY = 'silicon.v1';
   const WRITE_INTERVAL = 5000;
   const FAILED = Symbol('unavailable');
-  let host, boot, hooks = {}, loaded = false, ready = false;
+  let host, boot, hooks = {}, loaded = false, readOnly = false, ready = false;
   let requested = false, reported = false, paused = false, muted = false;
   let externalPause = false, externalMute = false, inAd = false, hiddenPage = false, blurred = false;
   let localKey = KEY, revision = 0, upload = false, pending, writing = false, timer;
@@ -73,7 +73,7 @@
   }
 
   function save(data, force = false) {
-    if (!loaded) return;
+    if (!loaded || readOnly) return;
     const entry = { revision: Math.max(revision + 1, Date.now()), data };
     let json;
     try {
@@ -87,8 +87,12 @@
     schedule(force || paused);
   }
 
+  // Keep both copies intact if either was written by another game version.
+  // Revision order alone must not overwrite an unreadable cloud snapshot.
+  const incompatible=data=>data?.state?.version!==undefined && ![1,2,3].includes(data.state.version);
   async function restore() {
     let entry = local();
+    if (incompatible(entry?.data)) return entry.data;
     if (typeof host?.load === 'function') {
       const remote = await bounded(async () => {
         const value = await host.load(KEY);
@@ -96,6 +100,7 @@
         const copy = JSON.parse(JSON.stringify(value));
         return valid(copy) ? copy : FAILED;
       }, 4000);
+      if (incompatible(remote?.data)) return remote.data;
       // Only null means "no cloud save". Never replace an unread profile.
       const verified = remote === null || valid(remote);
       upload = verified && typeof host.save === 'function';
@@ -103,6 +108,7 @@
         const primary = localKey;
         localKey += ':unverified';
         entry = local();
+        if (incompatible(entry?.data)) return entry.data;
         if (verified) localKey = primary;
       }
       if (valid(remote) && (!entry || remote.revision >= entry.revision)) {
@@ -156,6 +162,8 @@
     hooks = options;
     listen();
     const adapter = window.SiliconHost;
+    const query = new URLSearchParams(window.location.search);
+    if (!adapter && query.get('demo') === '1') localKey = KEY + ':demo';
     // Some hosts own both persistence and language selection, including guests.
     const exclusive = adapter?.exclusive === true;
     if (exclusive) localKey = null;
@@ -175,10 +183,11 @@
       }
     }
     const lang = exclusive ? meta?.lang :
-      new URLSearchParams(window.location.search).get('lang') || meta?.lang || window.navigator?.language;
+      query.get('lang') || meta?.lang || window.navigator?.language;
     api.lang = String(lang || '').toLowerCase().match(/^[a-z]{2,3}(?=[_-]|$)/)?.[0] || 'ru';
     const data = await restore();
     loaded = true;
+    readOnly = incompatible(data);
     return data;
   }
 
@@ -204,7 +213,7 @@
   }
 
   const api = window.SiliconPlatform = {
-    lang: 'ru',
+    lang: 'ru', incompatible,
     init(options = {}) { return boot ||= start(options); },
     save,
     ready() {

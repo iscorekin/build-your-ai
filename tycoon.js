@@ -1,0 +1,402 @@
+(() => {
+'use strict';
+const D=typeof window==='undefined'?require('./tycoon-data.js'):window.TycoonData;
+const int=(n,max=1e9)=>Number.isInteger(n)&&n>=0&&n<=max;
+const limit=(n,max=1e9)=>Number.isFinite(n)?Math.max(0,Math.min(n,max)):0;
+const clean=v=>typeof v==='string'?Array.from(v.replace(/[<>\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g,'').trim().replace(/\s+/g,' ')).slice(0,24).join(''):'';
+const validPoints=a=>Array.isArray(a)&&a.length===3&&a.every(n=>int(n,4))&&a[0]+a[1]+a[2]===6;
+const example=p=>D.examples[p.type*3+p.topic];
+const shares=[25,50,75,100];
+const seconds=(work,tf)=>work?(tf?work/tf:Infinity):0;
+const recent=(c,p)=>c.archive.find(a=>!a.contract&&a.line===p.line);
+function market(s){
+ const phase=Math.floor(s.company.clock/120),topic=phase%2;
+ return {topic,name:D.trends[topic],left:120*(phase+1)-s.company.clock};
+}
+function offer(id,slot,card){
+ const topic=card%3,type=Math.floor(card/3),audience=slot===0?topic:slot===1?2:1;
+ return {id,slot,card,topic,type,audience,client:D.clients[slot][card],task:D.tasks[card],
+   min:[6,8,9][slot],limit:[0,65,32][slot],work:[14,34,84][slot],payout:[135,320,630][slot]};
+}
+function replace(c,slot){
+ c.seed=(Math.imul(c.seed,1664525)+1013904223)>>>0;
+ const pool=[0,1,2,3,4,5].filter(i=>!c.board.some(b=>b.card===i));
+ const fresh=pool.filter(i=>!c.history.includes(slot*6+i)),choices=fresh.length?fresh:pool;
+ const card=choices[Math.floor(c.seed/4294967296*choices.length)];
+ c.history.push(slot*6+card);
+ c.history=c.history.slice(-5);
+ c.board[slot]=offer(++c.serial,slot,card);
+}
+function draft(c,contract=null,prev=null){
+ const {type,topic,audience}=contract||prev||{type:0,topic:0,audience:0};
+ return {type,topic,audience,contract,name:prev?.name||D.examples[type*3+topic][0],icon:prev?.icon??0,
+   line:prev?.line??c.count+1,version:prev?prev.version+1:0,points:prev?prev.points.slice():[2,2,2],
+   stage:'draft',helper:null,left:0,total:0,fixed:false,duplicates:false,choice:null,due:contract?.limit||0};
+}
+function create(s){
+ const c={tech:s.gen>=0?0:-1,clock:0,share:50,seed:1973,board:[],history:[],serial:0,
+   refresh:0,count:0,archive:[],project:null};
+ for(let i=0;i<3;i++)replace(c,i);
+ if(c.tech<0)c.project=draft(c);
+ return c;
+}
+// A release ID pins the role and its credit, even if the service later retires.
+// Ties follow the order of skills in the editor (logic first).
+const roleOf=a=>a.points.indexOf(Math.max(...a.points));
+const assigned=(c,p)=>p?.helper?c.archive.find(a=>a.id===p.helper&&!a.contract):null;
+const role=(c,p)=>{const a=assigned(c,p);return a?roleOf(a):-1};
+const scale=(c,p)=>role(c,p)===2?.65:1;
+const details=a=>({id:a.id,name:a.name,version:a.version,icon:a.icon,...D.roles[roleOf(a)]});
+const conflict=(a,p)=>p.contract&&roleOf(a)===1?'Только для своих продуктов':'';
+function helper(p,s){
+ const a=assigned(s.company,p);
+ return a?details(a):null;
+}
+function helpers(s,tf){
+ const c=s.company,p=c.project;
+ if(c.count<2||p?.stage!=='draft')return [];
+ const z=stats(s,tf);
+ return c.archive.filter(a=>a.active).map((a,i)=>{
+   const {income,demand}=z.streams[i];
+   const eta=seconds(work(c,{...p,helper:a.id}),tf*c.share/100);
+   return {...details(a),warning:conflict(a,p),income,demand,eta};
+ });
+}
+// Each audience has a preference. The benchmark shifts a point if it
+// needs a different skill. Speed is also useful independently of the score.
+function evaluate(c,p){
+ const tested=role(c,p)===0;
+ const [,prompt,bad,short,good,key]=example(p);
+ const target=[[3,2,1],[2,3,1],[2,1,3]][p.audience].slice();
+ if(target[key]<3){
+   const donor=target[key]===1?target.indexOf(2):p.audience;
+   target[donor]--;
+   target[key]++;
+ }
+ const gap=p.points.map((v,i)=>target[i]-v),missing=gap.reduce((sum,n)=>sum+Math.max(0,n),0);
+ const weak=gap.indexOf(Math.max(...gap));
+ const strong=missing?gap.indexOf(Math.min(...gap)):p.points.indexOf(Math.max(...p.points));
+ const defect=p.fixed||tested?'':p.duplicates?'Дубли в данных':p.points[1]<2?'Теряет детали запроса':'';
+ const ms=[4200,2300,1200,580,250][p.points[2]];
+ const bonus=p.choice==='rush'?-1:p.choice==='polish'?1:0;
+ const score=Math.min(10,Math.max(1,10-2*missing-(defect?1:0)+bonus+(tested?1:0)));
+ // Match the benchmark to this brief. Two points can be the requested
+ // level in one market and fall short in another.
+ const answer=score<=6?bad:score>=9||gap[key]<=0&&score>=8?good:short;
+ const insight=D.audiences[p.audience]+' '+D.discoveries[target.indexOf(Math.max(...target))]+' · '+D.topics[p.topic];
+ const praise=answer===bad&&strong!==2?'Пришёл за ответом. Остался ради мемов.':D.praise[strong];
+ const reviews=[praise,defect?defect+'. Нужна проверка.':missing&&score<10?D.criticism[weak]:
+   p.points[2]<2?'Ответ огонь, но чайник успел вскипеть.':'Беру. Где отменить подписку на конкурента?'];
+ if(p.contract?.limit&&!p.due)reviews[1]='Дедлайн прошёл. Заказ уже у конкурента.';
+ return {prompt,answer,ms,score,insight,defect,reviews};
+}
+// Only a new second project gets the short first iteration. An older save
+// can already be partway through the original full-sized job.
+const shortJob=(c,p)=>c.count===1&&!p.contract&&p.total<=15;
+const cleanup=(c,p)=>(shortJob(c,p)?4:8)*scale(c,p);
+// The serial keeps a pending event stable through restore, rerolls and delays.
+function event(s,tf){
+ const c=s.company,p=c.project;
+ const tested=role(c,p)===0,context=p.points[1]<2;
+ const duration=units=>tf?Math.ceil(seconds(units,tf*c.share/100))+' с':'∞';
+ switch(c.count%6){
+   case 3:return {
+     title:'Блогер уже снял обзор',
+     description:tested?'Блогер оставил дубли. Тестировщик уберёт их бесплатно.':'Он даже не пробовал ИИ. За деньги переснимет, за мемы оставит дубли.',
+     options:[
+       {key:'sponsor',text:'Спонсорство · $120 · +50% спроса'},
+       {key:'viral',text:tested?'Мем без дублей · +15% спроса':'Пустить мем · +15% спроса, дубли'},
+       {key:'skip',text:'Без рекламы'}
+     ]};
+   case 5:return {
+     title:'Демо уже сегодня?!',
+     description:'Маркетолог перепутал месяцы. За час до показа он всё ещё верит в нас.',
+     options:[
+       {key:'polish',text:'Довести до ума · +'+duration(p.total*.3)+' · +1 до 10'},
+       {key:'rush',text:'Срезать углы · −'+duration(p.total*.4)+' · −1 балл'},
+       {key:'skip',text:'Работать по плану'}
+     ]};
+   default:return {
+     title:'Дубли в данных',
+     description:context?'Есть дубли и пропуски контекста. Исправь оба или потеряешь балл.':'Бот выучил все ответы дважды. Дважды. Без очистки потеряем балл.',
+     options:[
+       {key:'clean',text:(context?'Дубли и контекст · +':'Очистить · +')+duration(cleanup(c,p))},
+       {key:'buy',text:context?'Оба сразу · $45':'Купить чистые данные · $45'},
+       {key:'skip',text:context?'Оставить как есть':'Оставить дубли'}
+     ]};
+ }
+}
+function work(c,p){
+ if(p.contract)return p.contract.work*scale(c,p);
+ if(c.tech<0)return 9;
+ if(c.count===1)return p.version?7:p.type?11:9;
+ return ((p.version?16:24)+(p.type?12:0)+Math.min(40,4*c.count))*scale(c,p);
+}
+function preview(s,p,tf){
+ const c=s.company,result=evaluate(c,p),budget=tf*(c.tech<0?1:c.share/100);
+ const eta=seconds(p.stage==='draft'?work(c,p):p.left,budget);
+ const b=p.contract;
+ const warning=!tf?'Включи ПК':b?.limit&&p.due<=eta?'Не успеем в срок':
+   b&&result.score<b.min?'Не хватает баллов':'';
+ const known=c.archive.find(a=>a.topic===p.topic&&a.type===p.type&&a.audience===p.audience);
+ return {...result,insight:known?.insight||'',fixTime:seconds(cleanup(c,p),budget),eta,warning};
+}
+function quote(s,b,tf){
+ const q=preview(s,draft(s.company,b),tf);
+ return {eta:q.eta,warning:!tf?'Включи ПК':b.limit&&q.eta>=b.limit?'Нужно больше мощности':''};
+}
+// Only accepted requests pay. Reserve a fraction for the current build,
+// then split the rest across products in proportion to their TF demand.
+function stats(s,tf,offline=false){
+ const c=s.company,p=c.project,trend=market(s);
+ const running=p?.stage==='training'&&!(offline&&p.contract);
+ const trainingTF=running?tf*(c.tech<0?1:c.share/100):0;
+ const eta=running?seconds(p.left,trainingTF):0;
+ const paused=offline||p?.stage==='event';
+ let boundary=paused?Infinity:trend.left;
+ if(running)boundary=Math.min(boundary,eta);
+ const live=c.archive.filter(a=>a.active),niches=Array(9).fill(0);
+ for(const a of live)niches[3*a.audience+a.topic]++;
+ let requested=0,queued=0;
+ const streams=live.map(a=>{
+   const siblings=niches[3*a.audience+a.topic];
+   const age=a.age,cycle=age<30?1:age<95?1.3:age<180?.9:.75;
+   if(!paused&&age<180)boundary=Math.min(boundary,(age<30?30:age<95?95:180)-age);
+   const demand=Math.round(a.users*cycle*(trend.topic===a.topic?1.4:1)/siblings);
+   const speed=(30+10*a.points[2])/(a.type?1.3:1);
+   // The helper works inside the training allocation. Its public endpoint
+   // queues incoming requests instead of serving or billing them.
+   const assisting=running&&p.helper===a.id;
+   const need=assisting?0:demand/speed;
+   if(!paused&&a.queue>0)queued+=need;
+   requested+=need;
+   return {id:a.id,demand,queue:a.queue,speed,need,assisting};
+ });
+ let income=0,serving=0;
+ // Backlogs may only drain on spare capacity. Otherwise replaying a large
+ // step as many frames can create new queues as another stream drains.
+ const budget=tf-trainingTF;
+ const ratio=requested?Math.min(1,budget/requested):0;
+ const catchup=queued?limit((budget-requested)/queued,1):0;
+ for(const [i,q] of streams.entries()){
+   q.tf=q.need*(ratio+(q.queue>0?catchup:0));
+   q.served=q.tf*q.speed;
+   q.income=q.served*[.08,.115,.14][live[i].audience]*(offline?.05:1);
+   serving+=q.tf;
+   income+=q.income;
+   if(!paused&&q.served>q.demand+1e-7&&q.queue>0)boundary=Math.min(boundary,q.queue/(q.served-q.demand));
+ }
+ return {tf,income,serving,trainingTF,eta,streams,boundary};
+}
+// Compare only steady-state service. Freeze market, age and audience,
+// release all training capacity, and exclude backlogs across the park.
+function compare(s,p,tf){
+ if(!p?.version||p.contract)return null;
+ const c=s.company,prior=recent(c,p);
+ if(!prior?.active||prior.version!==p.version-1)return null;
+ const archive=c.archive.filter(a=>a.active).map(a=>({...a,queue:0}));
+ const index=archive.findIndex(a=>a.id===prior.id);
+ const snapshot={company:{...c,project:null,archive}};
+ const before=stats(snapshot,tf).streams[index];
+ archive[index].points=p.points;
+ const after=stats(snapshot,tf).streams[index];
+ return {demand:before.demand,before,after};
+}
+function tick(s,z,dt,offline=false){
+ const c=s.company,p=c.project;
+ if(!offline&&p?.stage!=='event'){
+   c.clock+=dt;
+   c.refresh=Math.max(0,c.refresh-dt);
+   if(p?.contract)p.due=Math.max(0,p.due-dt);
+   let stream=0;
+   for(const a of c.archive){
+     if(!a.active)continue;
+     const q=z.streams[stream++];
+     a.age+=dt;
+     a.queue=limit(q.queue+(q.demand-q.served)*dt,3000);
+     if(a.queue<1e-6)a.queue=0;
+   }
+ }
+ if(z.trainingTF){
+   if(!offline&&z.serving&&s.rigs.filter(r=>r.on&&r.wires.every(Boolean)&&!s.tripped[r.line]).length>=2)c.tech=Math.max(2,c.tech);
+   p.left=Math.max(0,p.left-z.trainingTF*dt);
+   if(p.left<1e-7){p.left=0;p.stage='ready'}
+ }
+}
+function publish(s,p){
+ const c=s.company,b=p.contract,prev=recent(c,p);
+ const {score,reviews,insight}=evaluate(c,p);
+ const accepted=b&&score>=b.min&&(!b.limit||p.due>0);
+ const payout=b?(accepted?b.payout:0):c.tech<0?50:0;
+ const hype=p.choice==='sponsor'?1.5:p.choice==='viral'?1.15:1;
+ const base=Math.min(220,Math.round((16+score*3.4)*(1+Math.min(1.2,c.count*.1))*hype+(prev?.users||0)*.35));
+ const users=b?0:Math.round(base*(role(c,p)===1?1.4:1));
+ if(prev)prev.active=false;
+ c.archive.unshift({...p,id:++c.count,score,reviews,insight,payout,users,age:0,active:!b,queue:prev?.queue||0});
+ s.cash+=payout;
+ c.project=null;
+ if(b)replace(c,b.slot);
+ else c.tech=Math.max(c.tech,prev?1:0);
+}
+function edit(c,p,arg){
+ if(!arg||typeof arg!=='object')return 'Проверь параметры';
+ const locked=p.contract||p.version||c.tech<0;
+ const next={};
+ for(const k of ['icon','type','topic','audience']){
+   if(!(k in arg))continue;
+   if(!int(arg[k],{icon:3,type:1,topic:2,audience:2}[k]))return 'Проверь параметры';
+   if(locked&&k!=='icon'&&p[k]!==arg[k])return 'Задача уже выбрана';
+   next[k]=arg[k];
+ }
+ if('points' in arg){
+   if(!validPoints(arg.points))return 'Распредели шесть очков';
+   next.points=arg.points.slice();
+ }
+ const autoName=p.name===example(p)[0];
+ Object.assign(p,next);
+ if('name' in arg)p.name=clean(arg.name)||example(p)[0];
+ else if(autoName)p.name=example(p)[0];
+ return '';
+}
+function act(s,key,arg,z){
+ const c=s.company,p=c.project,tf=z.company.tf;
+ const offer=c.board.find(b=>b.id===arg),product=c.archive.find(a=>a.id===arg&&!a.contract);
+ switch(key){
+   case 'aiReroll':
+     if(!offer||p?.contract?.id===arg)return 'Заказ недоступен';
+     if(c.refresh>0)return 'Почта ещё обновляется';
+     replace(c,offer.slot);
+     c.refresh=20;
+     break;
+   case 'aiNew':case 'aiSign':case 'aiUpdate':
+     if(p)return 'Заверши текущий проект';
+     if(key==='aiSign'&&!offer)return 'Заказ недоступен';
+     if(key==='aiUpdate'&&(!product||product!==recent(c,product)))return 'Выбери последнюю версию';
+     c.project=draft(c,key==='aiSign'?offer:null,key==='aiUpdate'?product:null);
+     break;
+   case 'aiHelper':
+     if(c.count<2||p?.stage!=='draft')return 'Выбери помощника до обучения';
+     if(arg!==0){
+       if(!product?.active)return 'Нужен работающий ИИ';
+       const warning=conflict(product,p);
+       if(warning)return warning;
+     }
+     p.helper=arg||null;
+     break;
+   case 'aiClose':
+     if(p?.helper===arg)return 'Сначала освободи помощника';
+     if(!product?.active)return 'Сервис уже закрыт';
+     product.active=false;
+     product.queue=0;
+     break;
+   case 'aiCancel':
+     if(!p||c.tech<0)return 'Сначала выпусти первый ИИ';
+     if(p.contract)replace(c,p.contract.slot);
+     c.project=null;
+     break;
+   case 'aiEdit':
+     return p?.stage==='draft'?edit(c,p,arg):'Настройки уже выбраны';
+   case 'aiShare':
+     if(c.tech<0||!shares.includes(arg))return 'Выбери долю';
+     c.share=arg;
+     break;
+   case 'aiStart':
+     if(p?.stage!=='draft')return 'Сначала выбери проект';
+     if(!tf)return 'Включи ПК';
+     p.total=p.left=work(c,p);
+     const redundant=c.count%6===1&&role(c,p)===0;
+     p.stage=!p.contract&&!redundant&&c.count%2===1?'event':'training';
+     break;
+   case 'aiEvent':
+     if(p?.stage!=='event'||!event(s,tf).options.some(o=>o.key===arg))return 'Выбери решение';
+     {
+       const price=arg==='buy'?45:arg==='sponsor'?120:0;
+       if(s.cash<price)return 'Нужно $'+price;
+       s.cash-=price;
+     }
+     p.choice=arg;
+     if(arg==='clean')p.left+=cleanup(c,p);
+     if(arg==='clean'||arg==='buy')p.fixed=true;
+     if(arg==='rush')p.left*=.6;
+     if(arg==='polish')p.left*=1.3;
+     p.total=p.left;
+     p.duplicates=arg==='viral'||arg==='skip'&&c.count%6===1;
+     p.stage='training';
+     break;
+   case 'aiFix':
+     if(p?.stage!=='ready'||!evaluate(c,p).defect)return 'Проверка недоступна';
+     if(!tf)return 'Включи ПК';
+     p.fixed=true;
+     p.left=cleanup(c,p);
+     p.total+=p.left;
+     p.stage='training';
+     break;
+   case 'aiRelease':
+     if(p?.stage!=='ready')return 'Сначала обучи модель';
+     publish(s,p);
+     break;
+   default:return 'Неизвестная команда';
+ }
+ return '';
+}
+// Rebuild derived fields from authored data. A saved reward is historical
+// information only: the only credit to the wallet happens inside publish().
+function readOffer(b,slot){
+ return int(b?.id)&&b.id&&b.slot===slot&&int(b.card,5)?offer(b.id,slot,b.card):null;
+}
+function readProject(raw){
+ if(!int(raw?.type,1)||!int(raw.topic,2)||!int(raw.audience,2)||!validPoints(raw.points)||
+    !int(raw.version)||!int(raw.line)||!raw.line)return null;
+ const contract=raw.contract&&int(raw.contract.slot,2)?readOffer(raw.contract,raw.contract.slot):null;
+ if(raw.contract&&!contract)return null;
+ const stage=['draft','event','training','ready'].includes(raw.stage)?raw.stage:'draft';
+ const total=limit(raw.total,120),left=limit(raw.left,total);
+ if((stage==='training'||stage==='event')&&!left)return null;
+ return {type:raw.type,topic:raw.topic,audience:raw.audience,contract,name:clean(raw.name)||example(raw)[0],
+   icon:int(raw.icon,3)?raw.icon:0,line:raw.line,version:raw.version,points:raw.points.slice(),
+   choice:['skip','clean','buy','viral','sponsor','rush','polish'].includes(raw.choice)?raw.choice:null,
+   helper:int(raw.helper)&&raw.helper||null,stage,left,total,fixed:!!raw.fixed,duplicates:!!raw.duplicates,due:limit(raw.due,contract?.limit||0)};
+}
+function restore(s,raw){
+ const c=create(s);
+ if(!raw||!Array.isArray(raw.archive))return c;
+ if(raw.tech===-1||int(raw.tech,2))c.tech=raw.tech;
+ c.clock=limit(raw.clock);
+ c.refresh=limit(raw.refresh,20);
+ if(shares.includes(raw.share))c.share=raw.share;
+ if(int(raw.seed,4294967295))c.seed=raw.seed;
+ if(Array.isArray(raw.history))c.history=raw.history.filter(n=>int(n,17)).slice(-5);
+ const board=[0,1,2].map(i=>readOffer(raw.board?.[i],i));
+ if(board.every(Boolean)&&new Set(board.map(b=>b.id)).size===3)c.board=board;
+ c.serial=Math.max(...c.board.map(b=>b.id),int(raw.serial)?raw.serial:0);
+ const ids=new Set(),lines=new Set();
+ for(const a of raw.archive){
+   const p=readProject(a);
+   if(!p||p.stage!=='ready'||!int(a.id)||!a.id||ids.has(a.id))continue;
+   const active=!p.contract&&!lines.has(p.line)&&!!a.active;
+   c.archive.push({...p,id:a.id,payout:limit(a.payout,630),users:limit(a.users,308),
+     age:limit(a.age),active,queue:limit(a.queue,3000)});
+   c.count=Math.max(c.count,a.id);
+   ids.add(a.id);
+   lines.add(p.line);
+   if(!p.contract)c.tech=Math.max(0,c.tech);
+ }
+ for(const a of c.archive){
+   const prior=assigned(c,a);
+   if(!prior||prior.id>=a.id||a.id<3||conflict(prior,a))a.helper=null;
+   const {score,reviews,insight}=evaluate(c,a);
+   Object.assign(a,{score,reviews,insight});
+ }
+ c.project=readProject(raw.project);
+ if(c.project?.helper){
+   const prior=assigned(c,c.project);
+   if(!prior?.active||c.count<2||conflict(prior,c.project))c.project.helper=null;
+ }
+ if(c.project?.contract&&c.board[c.project.contract.slot].id!==c.project.contract.id)c.project=null;
+ if(!c.project&&c.tech<0)c.project=draft(c);
+ return c;
+}
+const api={...D,create,restore,helper,helpers,compare,preview,quote,market,event,stats,tick,act};
+if(typeof window!=='undefined')window.Tycoon=api;
+if(typeof module!=='undefined')module.exports=api;
+})();

@@ -4,11 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,height=device-height,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#14263a">
-<title>Собери ИИ!</title>
+<title>AI Tycoon</title>
 <link rel="icon" href="chip.svg">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="shop.css">
 <link rel="stylesheet" href="studio.css">
+<link rel="stylesheet" href="tycoon.css">
 </head>
 <body>
 <canvas id="scene" aria-label="Мастерская"></canvas>
@@ -32,13 +33,15 @@
 <div id="fx"></div>
 <div id="toast" role="status" hidden></div>
 <div id="rotate" hidden><div>↻</div><strong>Поверни телефон</strong><span>Для игры нужен горизонтальный экран</span></div>
-<div id="boot"><img alt="" src="chip.svg"><strong>Собери ИИ!</strong><small>Готовим мастерскую…</small></div>
+<div id="boot"><img alt="" src="chip.svg"><strong>AI Tycoon</strong><small>Готовим мастерскую…</small></div>
 <script src="vendor/babylon.js"></script>
 <script src="platform.js"></script>
 <script src="sound.js"></script>
 <script src="geometry.js"></script>
 <script src="art.js"></script>
 <script src="career.js"></script>
+<script src="tycoon-data.js"></script>
+<script src="tycoon.js"></script>
 <script src="rules.js"></script>
 <script src="hall.js"></script>
 <script src="stations.js"></script>
@@ -50,5 +53,6 @@
 <script src="guide.js"></script>
 <script src="shop.js"></script>
 <script src="panels.js"></script>
+<script src="tycoon-ui.js"></script>
 <script src="game.js"></script>
 </body></html>

@@ -6,7 +6,7 @@ const ui={area:'hall',parcels:null,size:3,held:null,panel:'',tab:0,answers:0,cit
 const reduce=matchMedia('(prefers-reduced-motion: reduce)');
 let portrait=false,s,view,external=false,silenced=false,manual=false,awayAt=0,drag=null,goal,mark,toastTimer;
 let panelHTML='',layout='',last=0,clock=0,sinceSave=0,sinceTick=0,answersAt=0,prevCash=0,nextPayment=2,frame=0;
-const menus=['computer','terminal','shop','rig','pause','resetGame','help','thanks','exam','away','result','removeRig'];
+const menus=['company','computer','terminal','shop','rig','pause','resetGame','help','thanks','exam','away','result','removeRig'];
 const keys={KeyT:'terminal',KeyB:'shop',KeyD:'delivery',KeyP:'grid',KeyC:'cooling',KeyH:'hall',KeyM:'pause',KeyW:'desk'};
 const stationNames={computer:'Компьютер',grid:'Электрощит',cooling:'Охлаждение',delivery:'Доставка',city:'Город'};
 const stationIcons={computer:'terminal',grid:'grid',cooling:'cooling',delivery:'delivery',city:'city'};
@@ -97,7 +97,11 @@ function updateChildren(parent,next){
    else if(a.nodeType===Node.TEXT_NODE){
      if(a.data!==b.data)a.data=b.data;
    }else{
-     for(const name of a.getAttributeNames())if(!b.hasAttribute(name))a.removeAttribute(name);
+     // The user controls disclosure widgets while income and timers refresh.
+     for(const name of a.getAttributeNames()){
+       if(name==='open'&&a.nodeName==='DETAILS')continue;
+       if(!b.hasAttribute(name))a.removeAttribute(name);
+     }
      for(const {name,value} of b.attributes)if(a.getAttribute(name)!==value)a.setAttribute(name,value);
      updateChildren(a,b);
    }
@@ -121,7 +125,8 @@ function showPanel(z,force=false){
 }
 function open(key,tab){
  const was=manual;
- if(['computer','terminal','shop','exam','result'].includes(key)&&ui.area!=='office'){
+ if(key==='company')TycoonUI.open(s,ui);
+ if(['company','computer','terminal','shop','exam','result'].includes(key)&&ui.area!=='office'){
    ui.panel='';ui.area='office';rebuild();
  }
  $('panel').className=key==='shop'?'webshop':key;
@@ -234,7 +239,7 @@ function position(){
  }
  const btn=id==='hall'?$('return'):id==='cooling'?$('meters').querySelector('[data-do=cooling]'):$('extra').querySelector('[data-do="'+id+'"]');
  const rect=!t&&btn&&!btn.hidden&&btn.getBoundingClientRect();
- arrow.hidden=!(t||rect)||!!ui.panel||mark==='terminal'&&(s.training&&!s.fault||s.gen===R.models.length-1);
+ arrow.hidden=!(t||rect)||!!ui.panel||s.legacy&&mark==='terminal'&&(s.training&&!s.fault||s.gen===R.models.length-1);
  if(ui.area==='hall'){
    // A floating arrow above the monitor points at the switchboard on small screens.
    // Use the station's own label so the cue follows it when the room rotates.
@@ -300,7 +305,7 @@ function controls(){
 }
 function agenda(z){
  const btn=$('agenda');
- btn.hidden=ui.area!=='hall'||s.gen<0||!!s.fault;
+ btn.hidden=ui.area!=='hall'||!s.company&&s.gen<0||!!s.fault;
  if(btn.hidden||pressing)return;
  const m=R.models[s.gen+1];
  let action='terminal',text='';
@@ -309,6 +314,24 @@ function agenda(z){
    action=['cooling','grid','shop','delivery'].includes(mark)?mark:'desk';
  }else if(s.deals.some(d=>d.failed||!d.left)){
    text='Забрать результат';action='mail';
+ }else if(s.company&&(!s.legacy||s.company.archive.length||s.company.project?.stage!=='draft'&&s.company.project)){
+   const c=s.company,p=c.project;
+   action='company';
+   if(s.orders.length){text='К доставке · '+s.orders.length;action='delivery'}
+   else if(mark==='power'||mark.startsWith('remove-')||mark in R.parts){text=goal.text;action='desk'}
+   else if(p?.stage==='training')text='Разработка · '+time(z.company.eta);
+   else if(p?.stage==='event')text='Событие · выбрать решение';
+   else if(p?.stage==='ready')text='Проверить ответ ИИ';
+   else if(p)text=c.tech<0?'Создать первый ИИ':'Настроить проект';
+   else if(c.tech===2&&!s.room&&s.cash>=R.rooms[1].price){text='Открыть лофт';action='movePanel'}
+   else if(c.tech===2)text='Новый проект · '+c.archive.length+' в архиве';
+   else if(s.rigs.length>1)text='Начать разработку на двух ПК';
+   else if(z.tf<4&&s.cash>=R.parts.gpu4.price){text='Вектор 4 · '+money(R.parts.gpu4.price);action='shop'}
+   else{
+     const price=R.pcRecipe(s).reduce((t,id)=>t+R.parts[id].price,0);
+     if(price&&s.cash>=price){text='Собрать второй ПК · '+money(price);action='addRig'}
+     else text='Отчёт · следующий выпуск';
+   }
  }else if(s.progress===1)text='Провести экзамен';
  else if(s.orders.length){text='К доставке · '+s.orders.length;action='delivery'}
  else if(R.career.pilotReady(s)&&s.deals.length<2){text='Задание проекта · +8%';action='mail'}
@@ -345,11 +368,16 @@ function paint(force=false){
  let status='';
  if(s.fault||goal.alert)status=goal.text+' '+goal.value;
  else if(ui.area==='delivery'&&s.orders.length)status=goal.text+' · '+(goal.value||'Осталось '+s.orders.length);
+ else if(ui.area==='desk'&&!s.legacy&&(!s.company.archive.length||mark in R.parts||mark==='slot'||mark==='power'))status=goal.text;
  else if(ui.area==='desk'&&!ui.held&&(visualTarget()==='hall'||mark==='shop'||mark.startsWith('remove-')))status=goal.text;
  else if(ui.area==='grid')status='Электрощит · '+rigName(s.rigs[s.selected],s.selected);
  else if(ui.area==='cooling')status='Охлаждение · '+fmt(z.watts/1000,2)+' / '+fmt(z.cooling/1000,2)+' кВт';
  else if(s.deals.some(d=>d.failed||!d.left))status='Почта · есть результат';
  else if(s.deals.length)status='Заказы · до срока '+time(Math.min(...s.deals.map(d=>d.due)));
+ else if(z.company?.streams.length&&['hall','desk'].includes(ui.area)){
+   const total=k=>z.company.streams.reduce((sum,q)=>sum+q[k],0);
+   status='Ответы '+fmt(Math.min(total('demand'),total('served')),0)+'/'+fmt(total('demand'),0)+' в сек · очередь '+fmt(total('queue'),0);
+ }
  else if(s.training)status='G'+(s.gen+1)+'<div class="bar"><i style="width:'+100*s.progress+'%"></i></div>'+time(z.eta);
  else if(s.progress>=1)status='Модель готова к экзамену';
  else if(s.buildLeft)status='Стройка · '+time(s.buildLeft);
@@ -426,6 +454,33 @@ function studioAction(key,arg){
 }
 function action(key,arg,t){
  if(!s||external||portrait||!key)return;
+ if(key.startsWith('ai')){
+   const before=s.cash,project=s.company.project;
+   const error=TycoonUI.action(s,ui,key,arg,R.stats(s));
+   if(error){toast(error);play('error');return}
+   save(key!=='aiName');
+   if(key==='aiName')return;
+   if(key==='aiStart'||key==='aiRelease'){
+     P.event(key==='aiStart'?'product_started':'product_released',{
+       type:project.type,topic:project.topic,audience:project.audience,update:!!project.version,
+       contract:!!project.contract,seconds:Math.round(clock),release:s.company.archive.length
+     });
+   }
+   if(key==='aiRelease'){
+     burst(innerWidth*.5,innerHeight*.45,true);
+     if(s.cash>before)floater('+'+money(s.cash-before),innerWidth*.5,innerHeight*.42,true);
+     prevCash=s.cash;
+   }
+   play(key==='aiRelease'?'ship':key==='aiStart'?'train':key==='aiFix'?'repair':'tap');
+   paint();
+   return;
+ }
+ if(key==='legacy'&&s.legacy){open('terminal');return}
+ if(key==='vector'){
+   if(!R.reason(s,'buy','gpu4'))R.act(s,'select',0);
+   action('buy','gpu4');return;
+ }
+ if(!s.legacy&&['computer','terminal'].includes(key))key='company';
  if(studioAction(key,arg))return;
  if(key==='reward'){requestReward();return}
  if(key==='boost')return; // Only the confirmed SDK callback can grant a boost.
@@ -439,7 +494,7 @@ function action(key,arg,t){
  if(key==='sound'){
    s.sound=!s.sound;sound();if(s.sound){SFX.unlock();play('tap')}save();paint();return;
  }
- if(key==='erase'){s=R.newGame();paidUntil=0;R.career.calendar(s,Date.now());ui.shelf=0;sound();change('hall');save();P.event('restart');return}
+ if(key==='erase'){s=R.startCompany();paidUntil=0;R.career.calendar(s,Date.now());ui.shelf=0;sound();change('desk');save();P.event('restart');return}
  if(key==='addRig'){play('tap');open('shop',2);return}
  if(key==='movePanel'){play('tap');change('city');return}
  if(['desk','hall','delivery','grid','cooling'].includes(key)){
@@ -556,6 +611,12 @@ function action(key,arg,t){
  if(key==='fit'||key==='wire'||key==='power')P.event(key,{part:arg,rig:s.selected});
  save();rebuild();
  if(key==='fit')view.clickIn(R.parts[arg].slot);
+ if(key==='power'&&!s.legacy&&r.on&&z.tf&&!s.company.archive.length&&s.company.project?.stage==='draft'){
+   // Leave the boot feedback on the physical PC before the first brief opens.
+   setTimeout(()=>{
+     if(ui.area==='desk'&&!ui.panel&&!pressing&&!external&&!portrait&&r.on&&s.rigs.includes(r))open('company');
+   },800);
+ }
  if(key==='installBlade')view.clickIn('blade'+(r.blades-1));
 }
 
@@ -682,8 +743,15 @@ function input(){
    e.preventDefault();
    if(ui.area==='hall'&&!external&&!ui.panel){view.hall.zoom(e.deltaY<0?1.15:.87);view.refreshHall()}
  },{passive:false});
+ document.addEventListener('input',e=>{
+   if(e.target.id==='aiName')action('aiName',e.target.value);
+ });
  document.addEventListener('keydown',e=>{
    if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||external||portrait)return;
+   if(e.target.id==='aiName'){
+     if(!e.isComposing&&['Enter','Escape'].includes(e.code))e.target.blur();
+     return;
+   }
    if(e.target.id==='modelName'){
      if(e.code==='Enter'&&!e.isComposing)action('saveModel');
      if(e.code==='Escape')e.target.blur();
@@ -714,7 +782,17 @@ function loop(){
  const hadFault=s.fault,finished=s.progress===1,building=s.buildLeft>0;
  const due=s.orders.some(o=>o.left>0&&o.left<=dt);
  const running=s.deals.filter(d=>!d.failed&&d.left);
+ const stage=s.company.project?.stage,tech=s.company.tech;
  const shutdown=R.tick(s,dt);
+ if(stage!==s.company.project?.stage){
+   save();
+   play('correct');
+   if(ui.panel!=='company')toast('Проект ждёт проверки');
+   paint();
+ }
+ if(tech<2&&s.company.tech===2){
+   save();play('upgrade');toast('Два ПК в деле! Открыт переезд в лофт');
+ }
  for(const d of running)if(!d.left||d.failed){
    toast(d.failed?'Заказ сорван · −'+money(d.loss):'Готово! Забери оплату в почте');
    play(d.failed?'error':'correct');save();
@@ -774,7 +852,13 @@ async function start(){
    // Viewing an ad is not away time. A longer host pause may continue after it.
    adClosed(){if(awayAt)awayAt=Date.now()}
  });
- s=R.restore(raw?.state);
+ if(P.incompatible(raw)){
+   $('boot').querySelector('small').textContent='Сохранение другой версии. Обнови игру, чтобы продолжить.';
+   P.ready();
+   return;
+ }
+ s=R.restoreCompany(raw?.state);
+ if(!s.legacy&&!s.company.archive.length&&!R.stats(s).tf)ui.area='desk';
  R.career.calendar(s,Date.now());
  view=W.createView($('scene'));
  sound();input();$('point').innerHTML=icon('arrow');rotation();
@@ -782,7 +866,9 @@ async function start(){
    paidUntil=raw.at;
    offline(Math.max(0,(Date.now()-raw.at)/1000));
  }
- rebuild();save(false);last=performance.now();view.loop(loop);
+ rebuild();
+ if(!s.legacy&&!ui.panel&&R.stats(s).tf&&(s.company.project||s.company.archive.length))open('company');
+ save(false);last=performance.now();view.loop(loop);
 }
 start().catch(e=>{
  console.error(e);

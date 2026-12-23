@@ -47,7 +47,7 @@ function needsLine(s,z){
  return waiting;
 }
 function recommend(s){
- const g=s.gen,r=s.rigs[s.selected],p=r.parts;
+ const g=R.technology(s),r=s.rigs[s.selected],p=r.parts;
  // The store follows the selected machine, including a newly unpacked empty case.
  const missing=missingSlot(r);
  if(missing>=0){
@@ -105,7 +105,7 @@ function guide(s,ui,z){
  if(s.fault==='lan'&&(s.selected!==s.faultRig||a!=='desk'||held&&held!=='plug2'))return goal('Нет сети','Проверь '+rigName(s.rigs[s.faultRig],s.faultRig),'repair',0,0,time(s.deadline),true);
  if(a==='hall'){
    if(!z.tf&&!R.reason(s,'connect'))return grid();
-   if(m&&m.room>s.room)return goal('Переезд','Открой карту города','movePanel');
+   if(!s.company&&m&&m.room>s.room)return goal('Переезд','Открой карту города','movePanel');
    return goal(R.rooms[s.room].name,'Выбери машину','rig',0,0,s.rigs.length+' / '+R.rooms[s.room].limit);
  }
  const missing=missingSlot(r);
@@ -181,8 +181,18 @@ function guide(s,ui,z){
    return r.type==='pc'&&old&&old.price<part.price&&(part.slot!=='gpu'||enoughPower(p,id))&&
      (part.slot!=='cpu'||id===cpuUpgrade);
  });
- if(best)return swap(R.parts[best].slot);
+ if(best){
+   if(s.company&&R.parts[best].slot==='gpu')return goal('Улучшение','Замени видеокарту',best);
+   return swap(R.parts[best].slot);
+ }
  if(s.rigs.length>1&&!R.reason(s,'connect'))return grid();
+ if(s.company&&(!s.legacy||s.company.project||s.company.archive.length)){
+   const project=s.company.project;
+   const text=project?.stage==='ready'?'Проверь ответ ИИ':project?.stage==='event'?'Прими решение':
+     project?.stage==='training'?'Идёт разработка':project?'Настрой свой ИИ':
+     s.company.archive.length?'Открой отчёт':'Создай первый ИИ';
+   return goal('AI Tycoon',text,'terminal');
+ }
  if(!m)return goal('Выпущены все модели','Испытай свои модели','terminal',1,1,s.grades[s.gen]);
  const next=recommend(s),buy=next&&R.parts[next],canBuy=buy&&!R.reason(s,'buy',next);
  if(s.training){

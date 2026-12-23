@@ -109,6 +109,7 @@ const jobs=[
 ].map(([name,tf,seconds,price,gen])=>({name,tf,seconds,price,gen}));
 const factors={C:0.9,B:1,A:1.1,S:1.2};
 const career=(typeof window==='undefined'?require('./career.js'):window.createCareer)(models);
+const Tycoon=typeof window==='undefined'?require('./tycoon.js'):window.Tycoon;
 function machine(id,line=0) {
   const kit=parts[id];
   const rig={id,type:kit.type,units:kit.units,parts:{...kit.parts},started:false,
@@ -131,6 +132,26 @@ function newGame() {
     jobs:[],connected:[],build:0,buildLeft:0,...career.state()
   };
 }
+// A fresh company starts one gesture from a working machine. A migrated
+// workshop never gets a free set of components or loses paid orders.
+function startCompany() {
+  const s=newGame(),r=s.rigs[0];
+  s.version=3;
+  s.cash=80;
+  s.legacy=false;
+  s.legacyShare=0;
+  r.parts=full(1,8,300,'cooler');
+  delete r.parts.gpu;
+  r.wires.fill(true);
+  s.bag=['gpu1'];
+  s.orders=[];
+  arrangeBench(s);
+  s.company=Tycoon.create(s);
+  return s;
+}
+// Classic grades and the new company's technology are independent. A
+// returning player keeps every hardware unlock earned in either campaign.
+const technology=s=>Math.max(s.gen,s.company?.tech??-1);
 // The inventory holds quantities. Each stack keeps a physical slot until its
 // last copy leaves the bench. Never let a hint, a drag or a gap reorder it.
 function arrangeBench(s,previous=s.tray) {
@@ -190,8 +211,9 @@ function stats(s,offline=false) {
   const available=tf-contractTF;
   let rented=available*[0,0,.25,.5][s.rent];
   const free=available-rented;
-  const serving=model?Math.min(model.cap,free*(active?(s.gen<1?0:0.5):1)):0;
-  const trainingTF=active?free-serving:0;
+  const legacyBudget=s.company?free*s.legacyShare/2:free;
+  const serving=model?Math.min(model.cap,legacyBudget*(active?(s.gen<1?0:0.5):1)):0;
+  const trainingTF=active?legacyBudget-serving:0;
   // Research batches scale sublinearly as more nodes share the same dataset.
   const compute=s.gen<9?trainingTF:Math.sqrt(3e6*trainingTF);
   const rate=active?compute/next.work*(1+(s.gen>=9?Math.min(nodes,4)*.05+s.labs[0]*.1:0)):0;
@@ -215,11 +237,23 @@ function stats(s,offline=false) {
     spare-=jobs[job.id].tf;
     return true;
   });
+  // Honour signed jobs first. Only the unused capacity goes to new
+  // projects. Unused capacity after both campaigns can still be rented.
+  const company=s.company&&Tycoon.stats(s,Math.max(0,spare),offline);
+  if(company)spare=Math.max(0,spare-company.serving-company.trainingTF);
   if(s.rent){rented+=spare;spare=0}
   const rentIncome=rented*career.rentRate(s);
   const income=offline?servingIncome*awayFactor+rentIncome*.12:servingIncome+rentIncome;
-  return {tf,watts,income,speed,eta,work,contractTF,nodes,rented,rentIncome,servingIncome,
+  const z={tf,watts,income,speed,eta,work,contractTF,nodes,rented,rentIncome,servingIncome,
     loads,cooling,serving,trainingTF,target,spare,activeJobs};
+  if(company){
+    z.company=company;
+    z.legacyTF=serving+trainingTF;
+    z.income+=company.income;
+    z.serving+=company.serving;
+    z.trainingTF+=company.trainingTF;
+  }
+  return z;
 }
 function grade(s) {
   // The terminal's answer sequence and the final reward must always agree,
@@ -255,7 +289,11 @@ function hasFallback(s,exclude) {
 }
 function locked(s,item) {
   if(!item||item.internal||item.legacy) return 'Недоступно';
-  if(s.gen<item.gen) return 'Требуется модель G'+item.gen;
+  if(technology(s)<item.gen) {
+    if(s.company&&!s.legacy)return ['Выпусти свой первый ИИ','Выпусти обновление или запусти второй ПК',
+      'Разрабатывай новый ИИ на двух ПК, пока работает твой сервис'][item.gen]||'Откроется в продолжении кампании';
+    return 'Требуется модель G'+item.gen;
+  }
   if(s.room<item.room) return 'Нужно помещение «'+rooms[item.room].name+'»';
   return '';
 }
@@ -319,6 +357,8 @@ function reason(s,action,arg) {
   const r=s.rigs[s.selected], part=owns(parts,arg)?parts[arg]:null;
   const order=Number.isInteger(arg)&&s.orders[arg],line=Number.isInteger(arg)&&s.lines[arg];
   switch(action) {
+    case 'legacyShare':
+      return s.legacy&&[0,1,2].includes(arg)?'':'Выбери долю старой кампании';
     case 'installBlade': {
       const price=parts[r.id].bladePrice;
       if(!price) return 'Нужно шасси для ручной сборки';
@@ -378,6 +418,7 @@ function reason(s,action,arg) {
       if(part.slot==='cable')return hasSpare(s,arg)?'':'Оставь кабель для одного ПК';
       return hasFallback(s,arg)?'':'Оставь комплект для одного ПК';
     case 'train': {
+      if(s.company&&!s.legacy)return 'Открой проект в терминале';
       if(s.training) return '';
       const next=models[s.gen+1];
       if(!next) return 'Все поколения выпущены';
@@ -456,6 +497,11 @@ function tryConnect(s) {
   }
   return count;
 }
+function unlockHardware(s) {
+  if(s.company?.tech!==0)return;
+  const ready=s.rigs.filter(r=>r.on&&!s.tripped[r.line]&&r.wires.every(Boolean));
+  if(ready.length>=2)s.company.tech=1;
+}
 function powerCheck(s,r) {
   if(stats(s).loads[r.line]>s.lines[r.line]) s.tripped[r.line]=true;
   if(r.on&&!s.tripped[r.line]){
@@ -481,10 +527,20 @@ function receive(s,{id,withCables}) {
   arrangeBench(s);
 }
 function act(s,action,arg) {
+  if(s.company&&typeof action==='string'&&action.startsWith('ai')){
+    // Starting a project from a migrated save must not stall it when all
+    // capacity was assigned to the classic model. Don't mutate on failure.
+    const split=s.legacyShare===2&&['aiNew','aiUpdate','aiSign','aiStart'].includes(action);
+    const z=stats(split?{...s,legacyShare:1}:s);
+    const error=Tycoon.act(s,action,arg,z);
+    if(!error&&split)s.legacyShare=1;
+    return error;
+  }
   const problem=reason(s,action,arg);
   if(problem) return problem;
   const r=s.rigs[s.selected];
   switch(action) {
+    case 'legacyShare':s.legacyShare=arg;break;
     case 'installBlade':
       s.cash-=parts[r.id].bladePrice;
       setBlades(r,r.blades+1);
@@ -507,6 +563,7 @@ function act(s,action,arg) {
     case 'power':
       r.on=!r.on;
       powerCheck(s,r);
+      unlockHardware(s);
       break;
     case 'door':s.door=!s.door;break;
     case 'open':s.orders[arg].open=true;break;
@@ -531,7 +588,13 @@ function act(s,action,arg) {
       arrangeBench(s);
       s.cash+=sellPrice(arg);
       break;
-    case 'train':s.training=!s.training;break;
+    case 'train':
+      s.training=!s.training;
+      if(s.legacy&&s.training&&!s.legacyShare){
+        const busy=s.company.project?.stage==='training'||s.company.archive.some(p=>p.active);
+        s.legacyShare=busy?1:2;
+      }
+      break;
     case 'ship':
       s.pilots=0;
       s.profiles[s.gen+1]=career.profile(s,s.gen+1);
@@ -557,6 +620,7 @@ function act(s,action,arg) {
       break;
     case 'connect':
       if(!tryConnect(s)) return 'Проверь автоматы или добавь линию';
+      unlockHardware(s);
       break;
     case 'sellRig':
       s.cash+=sellPrice(s.rigs[arg]);
@@ -648,6 +712,7 @@ function tick(s,seconds,offline=false) {
     const stopAt=glitches[s.gen+1]&&s.repaired===null ? .86 : 1;
     const trainTime=z.speed?Math.max(0,(stopAt-s.progress)/z.speed):Infinity;
     let dt=Math.min(left,trainTime);
+    if(z.company?.boundary>0)dt=Math.min(dt,z.company.boundary);
     if(!offline&&z.speed)dt=Math.min(dt,s.boostLeft||Infinity,s.dataLeft||Infinity);
     for(const [i,q] of z.work.entries())if(q){
       const d=s.deals[i];
@@ -660,6 +725,7 @@ function tick(s,seconds,offline=false) {
     const thermalTime=threshold?16*Math.log((s.temp-z.target)/(threshold-z.target)):Infinity;
     dt=Math.min(dt,thermalTime);
     s.cash+=dt*z.income;
+    if(z.company)Tycoon.tick(s,z.company,dt,offline);
     if(!offline&&z.speed){
       s.boostLeft=Math.max(0,s.boostLeft-dt);
       s.dataLeft=Math.max(0,s.dataLeft-dt);
@@ -700,9 +766,10 @@ const list=v=>Array.isArray(v)?v:[];
 const valid=id=>owns(parts,id)&&!parts[id].internal;
 // Validate a snapshot assembled from local / cloud storage. Never use
 // persisted part prices, component ratings or circuit limits.
-function restore(raw) {
+function restore(raw,asCompany=raw?.version===3) {
   const s=newGame();
-  if(!raw||(raw.version!==s.version&&raw.version!==1)||!Array.isArray(raw.rigs)||raw.rigs[0]?.id!=='case') return s;
+  if(!raw||![1,2,3].includes(raw.version)||!Array.isArray(raw.rigs)||raw.rigs[0]?.id!=='case')
+    return asCompany?startCompany():s;
   s.room=index(raw.room,rooms.length-1);
   const room=rooms[s.room];
   s.cash=bounded(raw.cash,0,1e18,150);
@@ -742,7 +809,6 @@ function restore(raw) {
   if(raw.version===1)for(const r of s.rigs)if(r.type==='pc'){
     cables.forEach((id,j)=>{if(!attached(r,j))s.bag.push(id)});
   }
-  s.cart=list(raw.cart).filter(id=>valid(id)&&!locked(s,parts[id]));
   s.orders=[];
   let reserved=s.rigs.length;
   for(const data of list(raw.orders)) {
@@ -781,11 +847,20 @@ function restore(raw) {
     s.jobs.push({id:data.id,left:bounded(data.left,0,seconds,seconds)});
   }
   career.restore(s,raw);
+  if(asCompany){
+    s.version=3;
+    s.legacy=raw.version!==3||raw.legacy===true;
+    s.legacyShare=s.legacy?(raw.version===3?index(raw.legacyShare,2):2):0;
+    s.company=raw.version===3?Tycoon.restore(s,raw.company):Tycoon.create(s);
+  }
+  // A v3 cart can contain hardware unlocked exclusively by company progress.
+  s.cart=list(raw.cart).filter(id=>valid(id)&&!locked(s,parts[id]));
   if(s.jobs.length) refreshJobs(s);
   return s;
 }
+const restoreCompany=raw=>restore(raw,true);
 const api={parts,slots,first,cables,hasCable,missingCable,locked,rooms,models,phases,services,jobs,factors,awayLimit,awayFactor,career,
-  newGame,restore,act,reason,spec,stats,tick,grade,sellPrice,deliverySeconds,capacity,canReconnect,cartSummary,pcRecipe};
+  newGame,startCompany,restore,restoreCompany,technology,act,reason,spec,stats,tick,grade,sellPrice,deliverySeconds,capacity,canReconnect,cartSummary,pcRecipe};
 if(typeof window!=='undefined') window.Rules=api;
 if(typeof module!=='undefined') module.exports=api;
 })();

@@ -194,7 +194,7 @@ function label(s,p){
 }
 function orderButton(s,p,hero=false){
  const reason=R.reason(s,'cartAdd',p.id);
- const locked=s.gen<p.gen||s.room<p.room;
+ const locked=R.technology(s)<p.gen||s.room<p.room;
  const n=s.cart.filter(id=>id===p.id).length;
  const add='<button data-do="cartAdd" data-arg="'+p.id+'" class="bl-buy'+(reason?' bl-off':'')+'" aria-label="В корзину · '+p.name+'">'+
    glyph(locked?'secure':'buy')+(hero?'В корзину':'')+(n?' ×'+n:'')+'</button>';
@@ -214,7 +214,7 @@ function feature(s,p,best) {
    '<div class="bl-art">'+illustration(p)+'</div></div>';
 }
 function product(s,p){
- const status=label(s,p),locked=p.gen>s.gen||p.room>s.room;
+ const status=label(s,p),locked=p.gen>R.technology(s)||p.room>s.room;
  return '<div class="bl-product"><div class="bl-photo">'+illustration(p)+'</div>'+
   '<div class="bl-name">'+p.name+'</div><div class="bl-description">'+detail(p)+'</div>'+
   '<div class="bl-note'+(locked?' bl-locked':'')+'">'+status+'</div>'+
@@ -299,7 +299,7 @@ function shortage(s,bill){
 // An income tick usually changes only the wallet. Keep live scroll momentum,
 // focus and SVG nodes until stock or button availability actually changes.
 function stamp(s,tab){
- return JSON.stringify([tab,s.selected,s.room,s.gen,recommend(s),s.bag,s.cart,tab===4&&R.reason(s,'checkout'),
+ return JSON.stringify([tab,s.selected,s.room,R.technology(s),recommend(s),s.bag,s.cart,tab===4&&R.reason(s,'checkout'),
     s.orders.map(o=>[o.id,o.left===0]),s.fault,s.faultRig,
     s.rigs.map(r=>[r.id,r.parts,r.on||r.wires.some(Boolean)]),
     inventory.map(p=>p.price<=s.cash)]);
