@@ -368,6 +368,124 @@ function orderPlan(s,p,tf,share=s.company.share,helperId=p?.helper){
  }
  return q;
 }
+// Client work competes with the public services for the same park.
+// A live request has no backlog: only answers delivered now are billed.
+const territories=[
+ {scale:1,target:50000,required:1,prize:50000},
+ {scale:15,target:900000,required:2,prize:680000},
+ {scale:160,target:7500000,required:3,prize:5000000}
+];
+const clientOpen=s=>!s.legacy&&s.room>=1&&s.company?.demo?.best===3;
+const emptyBook=()=>({level:0,slots:[null,null,null],progress:territories.map(()=>[0,0,0])});
+function tierLock(s,level,tier){
+ if(!clientOpen(s))return 'Покажи три ИИ на демо-дне';
+ if(level<tier)return tier===1?'Заверши городской заказ':'Выполни два заказа по стране';
+ return tier===2&&s.room<2?'Переезжай в серверную':'';
+}
+const liveBroadcast=(index,tier)=>index===2&&tier===2;
+function eligible(a,index,tier){
+ if(!a?.active||a.contract||a.sold)return 'Выбери работающий ИИ';
+ if(liveBroadcast(index,tier)&&a.points[index]<4)return 'Нужно 250 мс · скорость 4';
+ return a.score<7?'Нужно от 7/10':a.points[index]<3?D.skills[index]+' · нужно от 3':'';
+}
+// Use the actual release rubric, with a repair if needed. In a 250 ms
+// broadcast the two remaining points are always optimal split 1+1.
+function clientStyle(s,index,tier,id){
+ const c=s.company;
+ if(!int(index,2)||!int(tier,2)||!int(id))return null;
+ const a=id&&c.archive.find(a=>a.active&&a.id===id);
+ if(id&&!a)return null;
+ const p=draft(c,null,a||null);
+ if(!a)p.topic=p.audience=index;
+ const points=liveBroadcast(index,tier)?[1,1,4]:targetFor(p,example(p)[5]);
+ while(points[index]<3){
+   const donor=points.findIndex((n,i)=>i!==index&&n===Math.max(...points.filter((_,j)=>j!==index)));
+   points[donor]--;points[index]++;
+ }
+ const score=evaluate(c,{...p,points,fixed:true}).score;
+ const tester=score===6?c.archive.find(a=>a.active&&roleOf(a)===0)?.id||0:0;
+ return {points,score,tester,possible:score>=7||!!tester};
+}
+function loadFor(a,index,tier){
+ const b=D.businesses[index];
+ const demand=b.demand*territories[tier].scale,baseRate=b.rates[tier];
+ const quality=1+(a.score-7)*.05+(a.points[index]-3)*.1;
+ return {index,tier,demand,need:demand/b.speed,baseRate,quality};
+}
+function countDone(book,tier){
+ return book.progress.filter(row=>row[tier]>=territories[tier].target).length;
+}
+function clients(s,tf){
+ const c=s.company,book=c.clients||emptyBook(),level=book.level;
+ const z=stats(s,tf),available=clientOpen(s);
+ const products=c.archive.filter(a=>a.active&&!a.contract&&!a.sold);
+ const tiers=territories.map((t,i)=>({...t,name:D.regions[i],locked:tierLock(s,level,i)}));
+ const slots=D.businesses.map((b,index)=>{
+   const entry=book.slots[index],line=entry?.line??null,tier=entry?.tier??null;
+   const product=products.find(a=>a.line===line)||null;
+   const q=product&&z.streams.find(a=>a.id===product.id);
+   const progress=book.progress[index].slice(),served=q?.client?.served||0;
+   const eta=entry?seconds(tiers[tier].target-progress[tier],served):Infinity;
+   return {index,name:b.name,skill:D.skills[index],line,tier,product,progress,eta,
+     reason:entry?eligible(product,index,tier):'',assisting:!!q?.assisting,
+     demand:0,served:0,need:0,rate:0,baseRate:0,quality:0,income:0,tf:0,speedBonus:false,...q?.client};
+ });
+ const goal=level>=3?null:{...tiers[level],tier:level,count:countDone(book,level),done:false};
+ return {available,level,slots,tiers,products,goal,income:slots.reduce((n,a)=>n+a.income,0),
+   companyIncome:z.income,serving:z.serving};
+}
+function assignment(s,index,tier,id){
+ const c=s.company,book=c.clients||emptyBook();
+ if(!clientOpen(s)||!int(index,2)||!int(id)||id&&!int(tier,2))return {reason:'Клиент недоступен'};
+ const a=id&&c.archive.find(a=>a.id===id);
+ const reason=id?tierLock(s,book.level,tier)||eligible(a,index,tier):'';
+ if(reason)return {reason};
+ const slots=book.slots.slice(),from=id?slots.findIndex(t=>t?.line===a.line):-1;
+ if(from>=0)slots[from]=null;
+ slots[index]=id?{line:a.line,tier}:null;
+ return {reason,from,book:{...book,slots}};
+}
+function clientPlan(s,tf,index,tier,id){
+ const {reason,book,from}=assignment(s,index,tier,id);
+ const before=stats(s,tf).income;
+ if(reason)return {ok:false,reason,from:-1,before,companyIncome:before,slot:null};
+ const after=clients({...s,company:{...s.company,clients:book}},tf);
+ return {ok:true,reason,from,before,companyIncome:after.companyIncome,slot:after.slots[index]};
+}
+function serveClients(s,z,dt){
+ const c=s.company,book=c.clients;
+ for(const {client} of z.streams)if(client?.served){
+   const {index,tier,served}=client,cap=territories[tier].target;
+   const n=book.progress[index][tier]+served*dt;
+   book.progress[index][tier]=n>=cap-1e-6?cap:n;
+ }
+ const t=territories[book.level];
+ if(t&&countDone(book,book.level)>=t.required){
+   book.level++;
+   c.tech=Math.max(c.tech,Math.min(4,book.level+2));
+   s.cash+=t.prize;
+ }
+}
+function restoreClients(s,c,raw){
+ if(!raw||!clientOpen({...s,company:c}))return;
+ const book=emptyBook(),used=new Set();
+ for(const [tier,t] of territories.entries()){
+   if(tier>book.level||tier===2&&s.room<2)break;
+   for(let i=0;i<3;i++)book.progress[i][tier]=limit(raw.progress?.[i]?.[tier],t.target);
+   // Historical milestones never credit the wallet on load.
+   if(countDone(book,tier)>=t.required)book.level++;
+ }
+ c.tech=Math.max(c.tech,Math.min(4,book.level+2));
+ for(let i=0;i<3;i++){
+   const slot=raw.slots?.[i];
+   if(!slot||!int(slot.tier,2)||tierLock({...s,company:c},book.level,slot.tier)||used.has(slot.line))continue;
+   if(c.archive.some(a=>a.active&&!a.contract&&!a.sold&&a.line===slot.line)){
+     used.add(slot.line);
+     book.slots[i]={line:slot.line,tier:slot.tier};
+   }
+ }
+ c.clients=book;
+}
 // Only accepted requests pay. Reserve a fraction for the current build,
 // then split the rest across products in proportion to their TF demand.
 function stats(s,tf,offline=false){
@@ -392,8 +510,10 @@ function stats(s,tf,offline=false){
    const assisting=running&&p.helper===a.id;
    const need=assisting?0:demand/speed;
    if(!paused&&a.queue>0)queued+=need;
-   requested+=need;
-   return {id:a.id,demand,queue:a.queue,speed,need,assisting};
+   const index=c.clients?.slots.findIndex(t=>t?.line===a.line)??-1;
+   const client=index>=0&&!eligible(a,index,c.clients.slots[index].tier)?loadFor(a,index,c.clients.slots[index].tier):null;
+   requested+=need+(client&&!assisting?client.need:0);
+   return {id:a.id,demand,queue:a.queue,speed,need,assisting,client};
  });
  let income=0,serving=0;
  // Backlogs may only drain on spare capacity. Otherwise replaying a large
@@ -404,7 +524,18 @@ function stats(s,tf,offline=false){
  for(const [i,q] of streams.entries()){
    q.tf=q.need*(ratio+(q.queue>0?catchup:0));
    q.served=q.tf*q.speed;
-   q.income=q.served*rates[live[i].audience]*(offline?.05:1);
+   q.income=q.publicIncome=q.served*rates[live[i].audience]*(offline?.05:1);
+   const b=q.client;
+   if(b){
+     const portion=q.assisting?0:ratio;
+     b.tf=b.need*portion;
+     b.served=b.demand*portion;
+     b.speedBonus=b.index===2&&portion===1;
+     b.rate=b.baseRate*b.quality*(b.speedBonus?1.5:1);
+     b.income=b.served*b.rate*(offline?.05:1);
+     q.tf+=b.tf;
+     q.income+=b.income;
+   }
    serving+=q.tf;
    income+=q.income;
    if(!paused&&q.served>q.demand+1e-7&&q.queue>0)boundary=Math.min(boundary,q.queue/(q.served-q.demand));
@@ -422,6 +553,7 @@ function compare(s,p,tf){
  const snapshot={company:{...c,project:null,archive}};
  const before=stats(snapshot,tf).streams[index];
  archive[index].points=p.points;
+ archive[index].score=evaluate(c,p).score;
  const after=stats(snapshot,tf).streams[index];
  return {demand:before.demand,before,after};
 }
@@ -429,6 +561,7 @@ const connected=s=>s.rigs.filter(r=>r.on&&r.wires.every(Boolean)&&!s.tripped[r.l
 const concurrent=(z,pcs)=>z.trainingTF>0&&z.serving>0&&pcs>=2;
 function tick(s,z,dt,offline=false){
  const c=s.company,p=c.project;
+ if(!offline&&c.clients)serveClients(s,z,dt);
  if(!offline&&p?.stage!=='event'){
    c.clock+=dt;
    c.refresh=Math.max(0,c.refresh-dt);
@@ -470,19 +603,19 @@ function forecast(s,p,tf){
  // Run both models on this question. Older editions keep their own response
  // rules and, for an unchanged question, their original set of answers.
  const old=prior&&evaluate(c,prior,example(prior)[1]===result.prompt?prior:p);
- const release={...p,id:c.count+1,edition:32,active:true,age:0,queue:0,
+ const release={...p,id:c.count+1,edition:32,active:true,age:0,queue:0,score:result.score,
    users:launchUsers(s,p,result.score,prior)};
  const live=c.archive.filter(a=>a.active).map(a=>({...a,queue:0}));
  const others=live.filter(a=>a.line!==p.line);
- const limited=q=>q.served+1e-7<q.demand;
+ const limited=q=>q.served+1e-7<q.demand||!!q.client&&q.client.served+1e-7<q.client.demand;
  function view(archive,service,v){
    const z=stats({company:{...c,project:null,archive}},tf);
    const q=z.streams.find(q=>q.id===service?.id);
    return {active:!!q,users:q?service.users:0,demand:q?.demand||0,served:q?.served||0,
      companyUsers:archive.reduce((sum,a)=>sum+a.users,0),
-     companyDemand:z.streams.reduce((sum,a)=>sum+a.demand,0),
-     companyServed:z.streams.reduce((sum,a)=>sum+a.served,0),
-     income:q?.income||0,tf:q?.tf||0,limited:!!q&&limited(q),companyIncome:z.income,
+     companyDemand:z.streams.reduce((sum,a)=>sum+a.demand+(a.client?.demand||0),0),
+     companyServed:z.streams.reduce((sum,a)=>sum+a.served+(a.client?.served||0),0),
+     client:q?.client||null,publicIncome:q?.publicIncome||0,income:q?.income||0,tf:q?.tf||0,limited:!!q&&limited(q),companyIncome:z.income,
      companyLimited:z.streams.some(limited),score:v?.score||0,ms:v?.ms||0,defect:v?.defect||'',
      prompt:result.prompt,answer:v?.answer||''};
  }
@@ -516,8 +649,8 @@ function plan(s,tf,share=s.company?.share,helperId=s.company?.project?.helper){
  if(c.tech<0)share=100;
  const z=allocation(c,project,tf,share),pcs=connected(s);
  const {eta,income,serving,trainingTF,streams}=z;
- const demand=streams.reduce((n,q)=>n+q.demand,0);
- const served=streams.reduce((n,q)=>n+q.served,0);
+ const demand=streams.reduce((n,q)=>n+q.demand+(q.client?.demand||0),0);
+ const served=streams.reduce((n,q)=>n+q.served+(q.client?.served||0),0);
  const due=p.contract?.limit?p.due:null;
  const margin=due===null?null:due-eta;
  const onlyHelper=streams.length===1&&streams[0].assisting;
@@ -562,6 +695,7 @@ function publish(s,p){
  const reviews=reviewsFor(s,p,result);
  if(prev)prev.active=false;
  delete p.venue;
+ delete p.broadcast;
  c.archive.unshift({...p,id:++c.count,edition:32,score,reviews,insight,payout,users,age:0,active:!b,queue:prev?.queue||0});
  if(prev)reconcileDemo(c);
  s.cash+=payout;
@@ -575,8 +709,10 @@ function edit(s,p,arg){
  const locked=p.contract||p.version||c.tech<0;
  const next={};
  if('venue' in arg){
-   if(s.room!==1||s.legacy||p.contract||!int(arg.venue,2))return 'Проверь параметры';
+   if(s.room<1||s.legacy||p.contract||!int(arg.venue,2))return 'Проверь параметры';
    next.venue=arg.venue;
+   if(arg.broadcast===true&&arg.venue===2&&clientOpen(s)&&s.room>=2)next.broadcast=true;
+   else if(p.broadcast)next.broadcast=false;
  }
  for(const k of ['icon','type','topic','audience']){
    if(!(k in arg))continue;
@@ -600,6 +736,12 @@ function act(s,key,arg,z){
  const c=s.company,p=c.project,tf=z.company.tf;
  const offer=c.board.find(b=>b.id===arg),product=c.archive.find(a=>a.id===arg&&!a.contract);
  switch(key){
+   case 'aiClient':{
+     const {book,reason}=assignment(s,arg?.index,arg?.tier,arg?.id);
+     if(reason)return reason;
+     c.clients=book;
+     break;
+   }
    case 'aiReroll':
      if(!offer||p?.contract?.id===arg)return 'Заказ недоступен';
      if(c.refresh>0)return 'Почта ещё обновляется';
@@ -631,6 +773,7 @@ function act(s,key,arg,z){
    case 'aiClose':
      if(p?.helper===arg)return 'Сначала освободи помощника';
      if(!product?.active)return 'Сервис уже закрыт';
+     if(c.clients)c.clients.slots=c.clients.slots.map(t=>t?.line===product.line?null:t);
      product.active=false;
      product.queue=0;
      reconcileDemo(c);
@@ -752,13 +895,17 @@ function restore(s,raw){
     shares.includes(raw.project.previousShare)&&c.project.due===c.project.contract.limit)
    Object.assign(c.project,{planning:true,previousShare:raw.project.previousShare});
  if(!c.project&&c.tech<0)c.project=draft(c);
- if(!s.legacy&&s.room===1){
+ if(!s.legacy&&s.room>=1){
    reconcileDemo(c,raw.demo);
-   if(c.project&&!c.project.contract&&int(raw.project?.venue,2))c.project.venue=raw.project.venue;
+   restoreClients(s,c,raw.clients);
+   if(c.project&&!c.project.contract&&int(raw.project?.venue,2)){
+     c.project.venue=raw.project.venue;
+     if(c.project.venue===2&&raw.project.broadcast===true&&s.room>=2&&c.demo.best===3)c.project.broadcast=true;
+   }
  }
  return c;
 }
-const api={...D,rates,create,restore,demoBlock,request,feedback,reviews,helper,helpers,profession,team,compare,forecast,audiencePlans,connected,plan,preview,quote,orderPlan,market,event,stats,tick,act};
+const api={...D,rates,clients,clientPlan,clientStyle,create,restore,demoBlock,request,feedback,reviews,helper,helpers,profession,team,compare,forecast,audiencePlans,connected,plan,preview,quote,orderPlan,market,event,stats,tick,act};
 if(typeof window!=='undefined')window.Tycoon=api;
 if(typeof module!=='undefined')module.exports=api;
 })();

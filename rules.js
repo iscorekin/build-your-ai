@@ -292,7 +292,8 @@ function locked(s,item) {
   if(!item||item.internal||(item.legacy&&!(item.id==='pc40'&&demoUnlocked(s)))) return 'Недоступно';
   if(technology(s)<item.gen) {
     if(s.company&&!s.legacy)return ['Выпусти свой первый ИИ','Выпусти обновление или запусти второй ПК',
-      'Разрабатывай новый ИИ на двух ПК, пока работает твой сервис'][item.gen]||'Откроется в продолжении кампании';
+      'Разрабатывай новый ИИ на двух ПК, пока работает твой сервис',
+      'Заверши городской заказ','Выполни два заказа по стране'][item.gen]||'Откроется в продолжении кампании';
     return 'Требуется модель G'+item.gen;
   }
   if(s.room<item.room) return 'Нужно помещение «'+rooms[item.room].name+'»';
@@ -392,7 +393,7 @@ function loftDeal(s) {
   return {available,price,credit:loftCredit,cost,missing,products,block,reason:moveReasons[block]||''};
 }
 const demoPrizes=Object.freeze([400,900,1800]);
-const demoAvailable=s=>!!s.company&&!s.legacy&&s.room===1;
+const demoAvailable=s=>!!s.company&&!s.legacy&&s.room>=1;
 const demoUnlocked=s=>demoAvailable(s)&&s.company.demo?.best===3;
 const demoReasons={
   unavailable:'Для показа нужен лофт',power:'Подключи и включи ПК',project:'Заверши проект или отмени его',
@@ -455,6 +456,7 @@ function reason(s,action,arg) {
       if(!r.wires[0]||!r.wires[1]) return 'Подключи питание';
       if(!r.wires[2]||!r.wires[3]) return 'Подключи сеть';
       return r.wires.every(Boolean)?'':'Подключи водяное охлаждение';
+    case 'receiveAll':return s.company&&!s.legacy&&s.orders.some(o=>!o.left)?'':'Дождись доставки';
     case 'door':return '';
     case 'open':
     case 'collect':
@@ -652,6 +654,13 @@ function act(s,action,arg) {
       powerCheck(s,r);
       unlockHardware(s);
       break;
+    case 'receiveAll': {
+      // Only settled purchases are eligible. Keep pending batches in order.
+      const ready=s.orders.filter(o=>!o.left);
+      s.orders=s.orders.filter(o=>o.left);
+      for(const order of ready)receive(s,order);
+      break;
+    }
     case 'door':s.door=!s.door;break;
     case 'open':s.orders[arg].open=true;break;
     case 'collect':receive(s,s.orders.splice(arg,1)[0]);break;

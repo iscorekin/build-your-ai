@@ -200,7 +200,7 @@ function render(s,ui,z){
    hint('Выбери электрощит для переключения линий или вентилятор для охлаждения. Нажми на макет города, чтобы переехать. Новые покупки ждут у ворот.')+
    (s.legacy?hint('Обучение идёт и вне терминала. Модель сдаёт экзамен сама. Быстрый ремонт, достаточная память и охлаждение помогают получить высшую оценку.'):'')+
    hint('H — общий вид, W — мастерская, T — терминал, B — магазин, D — доставка, P — электрощит, C — охлаждение, Esc — назад.')+button('Назад','pause','','wide');
- if(key==='thanks')text=hint('AI Tycoon · 3.12')+hint('Обучение и ответы имитируются на устройстве. Офлайн начисляется 5% выручки от пользователей и 12% аренды за время до 8 часов.')+hint('Babylon.js · Apache 2.0<br>Rubik · SIL Open Font License 1.1<br>Тексты лицензий в папке vendor.')+button('Назад','pause','','wide');
+ if(key==='thanks')text=hint('AI Tycoon · 3.13')+hint('Обучение и ответы имитируются на устройстве. Офлайн начисляется 5% выручки от пользователей и больших клиентов и 12% аренды за время до 8 часов. Цели клиентов растут только в игре.')+hint('Babylon.js · Apache 2.0<br>Rubik · SIL Open Font License 1.1<br>Тексты лицензий в папке vendor.')+button('Назад','pause','','wide');
  if(key==='terminal')text=training(s,z,ui);
  if(key==='editor')text=editor(s,ui);
  if(key==='quote')text=quote(s,z,ui);
@@ -215,7 +215,10 @@ function render(s,ui,z){
  }
  if(key==='shop')return shopPage(s,ui);
 
- if(key==='rig')text=button('Добавить технику','addRig','','prime wide')+rig(s,ui);
+ if(key==='rig'){
+   text=button('Добавить технику','addRig','','prime wide')+rig(s,ui);
+   if(!s.legacy&&window.SiliconDesktop)return SiliconDesktop.toolbar('rig',ui)+'<article>'+text+'</article>';
+ }
 
  if(key==='removeRig')text=hint('Продать '+rigName(s.rigs[ui.sale],ui.sale)+' за '+money(R.sellPrice(s.rigs[ui.sale]))+'?')+button('Продать','sellRig',ui.sale,'wide danger');
  if(key==='away')text=hint('Заработок за '+time(ui.elapsed))+'<h3>+'+money(ui.earned)+'</h3>'+hint('За первые 8 часов начисляется 5% дохода от пользователей и 12% аренды. Сроки заказов на паузе.')+

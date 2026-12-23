@@ -166,6 +166,13 @@ function clearing(streams){
    rest:'В очереди '+fmt(a.queue,0)+' · затем ≈'+money(a.income)+'/с'};
 }
 function sales(p,q,multiple){
+ if(q.client){
+   const a=q.client;
+   return '<div class="ai-sales"><strong>'+earnings(q)+'</strong>'+note('Доход этого ИИ')+'</div>'+
+    '<div class="ai-flow">'+note('Пользователи · '+money(q.publicIncome)+'/с'+(q.queue?' · очередь '+fmt(q.queue,0):''))+
+    note(esc(ClientJobs.names[a.index])+' · '+earnings(a),'ai-good')+
+    note(q.assisting?'Помогает в проекте. Клиенты ждут.':fmt(a.served)+' из '+fmt(a.demand)+' отв/с')+'</div>';
+ }
  const flow=q.demand-q.served,drain=clearing([q]);
  const caughtUp=!q.assisting&&q.demand>0&&!q.queue&&Math.abs(flow)<.05;
  const message=q.assisting?'Помогает в разработке. Запросы ждут.':
@@ -178,7 +185,7 @@ function sales(p,q,multiple){
 function upgrade(s,z){
  if(s.legacy||s.room||s.rigs.length!==1||s.rigs[0].parts.gpu!=='gpu1')return '';
  const gpu=Rules.parts.gpu4;
- if(s.orders.length)return primary('Забрать заказ у ворот','delivery');
+ if(s.orders.length)return primary(s.legacy?'Забрать заказ у ворот':'К доставке','delivery');
  if(s.bag.includes(gpu.id))return primary('Установить «Вектор 4»','desk');
  const plan=SiliconGuide.starterVector(s,z);
  if(!plan)return '';
@@ -188,7 +195,7 @@ function upgrade(s,z){
  const sales=before?'Доход при текущем спросе не изменится.':
    (old.streams.length>1?'Все ИИ сейчас':'При текущем спросе')+' · <b>'+earnings(old)+' → '+earnings(after)+'</b>';
  return '<div class="ai-next ai-vector">'+note('Видеокарта Вектор 4 · <b>'+gain+'</b>')+
-   note(sales)+note('Забери у ворот и замени карту в ПК.')+
+   note(sales)+note(s.legacy?'Забери у ворот и замени карту в ПК.':'Забери карту в доставке и замени её в ПК.')+
    primary('Ускорить ПК за '+money(gpu.price),'vector')+'</div>';
 }
 // Price just one working machine. Compare paid replies at today's demand,
@@ -285,12 +292,13 @@ function goal(s,z,p,home=false,actionable=false){
     (actionable&&p.line===job.line?'':primary(stage,'aiProject'))+(p&&job.line!==p.line?update:'');
  }
  if(s.room&&!z.tf&&!Rules.reason(s,'connect'))return note('Чтобы ИИ снова отвечали, подключи ПК.')+primary('Подключить ПК','connect')+update;
+ if(ClientJobs.available(s)&&!s.orders.length)return ClientJobs.goal(s,z,update,home,p);
  if(s.room===1&&!s.legacy&&z.tf&&!s.orders.length){
    const day=Rules.demoDay(s);
    if(day.available&&!day.block)return DemoDay.goal(day,update);
  }
  if(!p)return primary('Создать свой ИИ','aiNew');
- if(home&&s.orders.length)return primary('Забрать заказ у ворот','delivery')+update;
+ if(home&&s.orders.length)return primary(s.legacy?'Забрать заказ у ворот':'К доставке','delivery')+update;
  const unfinished=s.rigs.findIndex(r=>r.type==='pc'&&!r.on&&(!r.started||Rules.spec(r).error));
  if(home&&unfinished>=0)return primary('Открыть ПК №'+(unfinished+1),'select',unfinished)+update;
  const single=!unlocked(c),power=upgrade(s,z);
@@ -431,13 +439,15 @@ function home(s,ui,z){
    (drain?note(drain.flow+'<br>'+drain.rest,'ai-good'):
     upgraded&&!z.company.streams.some(q=>q.queue)?note('Все запросы обработаны. Очереди нет.','ai-good'):'');
  const controls=status+goal(s,z,head,true)+
-   '<div class="ai-tools">'+button('Мои ПК','rig','','ai-link')+(c.tech>=0&&unlocked(c)&&items.length<2?button('Добавить ПК','addRig','','ai-link'):'')+
+   '<div class="ai-tools">'+button('Мои ПК','rig','','ai-link')+(ClientJobs.available(s)?button('Демо-день','aiDemo','','ai-link'):'')+
+    (c.tech>=0&&unlocked(c)&&items.length<2?button('Добавить ПК','addRig','','ai-link'):'')+
     (s.legacy?button('Старая кампания','legacy','','ai-link'):'')+'</div>';
  return '<div class="ai-home">'+split(portfolio,controls)+'</div>';
 }
 function open(s,ui,tab){
  ui.tab=tab??(s.company.project?0:1);
  if(tab===6)DemoDay.open(s,ui);
+ if(tab===7)ClientJobs.open(s,ui);
  ui.aiReport=ui.aiReleased=ui.aiStop=ui.aiBid=ui.aiSwitch=ui.aiRequestSwitch=null;
  ui.aiPrevious=ui.aiDetails=ui.aiManual=ui.aiConcept=ui.aiCancel=ui.aiTeam=false;
  if(!ui.tab&&s.company.project)window.TycoonProject?.open?.(s,ui);
@@ -445,6 +455,8 @@ function open(s,ui,tab){
 function action(s,ui,key,arg,z){
  const p=s.company.project;
  let reset=true;
+ if(['aiClients','aiAccount','aiTerritory','aiCandidates','aiCandidate','aiClient','aiFinal','aiClientNew'].includes(key))
+   return ClientJobs.action(s,ui,key,arg,z);
  if(['aiDemo','aiShow','aiRetry','aiVenue','aiDemoNew','aiDemoUpdate'].includes(key)){
    const error=DemoDay.action(s,ui,key,arg);
    document.querySelector('#panel article')?.scrollTo(0,0);
@@ -523,12 +535,20 @@ function render(s,ui,z){
  const nearEvent=p?.stage==='event'&&Number(s.cash.toFixed(1))>s.cash&&
    T.event(s,z.company.tf).options.some(o=>!o.available&&o.price-s.cash<1);
  const balance=nearPrice||nearEvent?'$'+fmt(Math.floor(s.cash*100)/100,2):money(s.cash);
- const body=ui.tab===6&&s.room===1&&!s.legacy?DemoDay.render(s,ui,z):
+ const body=ui.tab===7&&ClientJobs.available(s)?ClientJobs.render(s,ui,z):
+  ui.tab===6&&s.room>=1&&!s.legacy?DemoDay.render(s,ui,z):
   ui.tab===4&&canDeal(s)?deal(s,ui,z):ui.tab===5&&s.room===1&&own(c).some(a=>a.sold)?welcome(s):
   focus?report(s,ui,z,focus):ui.tab===2&&jobs?mail(s,z):ui.tab===3?archive(s,ui,z):
   p&&ui.tab===0?TycoonProject.render(s,ui,z):home(s,ui,z);
  const nav=first?'':(!atHome?button('Мои ИИ','aiTab',1,'ai-nav'):'')+
-   (atHome&&jobs?button('Заказы клиентов','aiTab',2,'ai-nav'):'');
+   (atHome&&jobs?button(ClientJobs.available(s)?'Разовые заказы':'Заказы клиентов','aiTab',2,'ai-nav'):'')+
+   (atHome&&ClientJobs.available(s)&&(p||s.orders.length||!z.tf)?button('Большие клиенты','aiClients','','ai-nav'):'');
+ if(!s.legacy&&window.SiliconDesktop){
+   const app=focus?'models':ui.tab===0?'studio':ui.tab===2?'jobs':'models';
+   const links=nav+(first?'':button(icon('shop'),'shop','','ai-store','Магазин'));
+   return SiliconDesktop.toolbar(app,ui,links)+'<article>'+
+     (app==='studio'&&!p?SiliconDesktop.studio(s):body)+'</article>';
+ }
  return '<header><h2 id="title">AI Tycoon</h2>'+nav+
   (first?'<span class="ai-spacer"></span>':'<small>'+balance+'</small>'+button(icon('shop'),'shop','','ai-store','Магазин'))+
   button(icon('close'),'close','','close',s.room?'В зал':'В гараж')+'</header><article>'+body+'</article>';

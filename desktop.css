@@ -1,0 +1,258 @@
+/* Silicon OS. Keep window coordinates relative to the display's work area. */
+#veil.pc{
+ padding:max(3vh,env(safe-area-inset-top)) max(3vw,env(safe-area-inset-right)) max(3.4vh,env(safe-area-inset-bottom)) max(3vw,env(safe-area-inset-left));
+ background:#09182c8f;align-items:center;
+}
+#monitor{
+ --dock:clamp(55px,7vh,68px);--icon:clamp(42px,6.8vh,64px);--rim:clamp(8px,1.2vh,14px);
+ position:relative;display:grid;grid-template-rows:minmax(0,1fr) var(--dock);grid-template-columns:minmax(0,1fr);
+ width:100%;height:100%;overflow:hidden;background:#121e33;color:white;
+ border:var(--rim) solid #142135;border-radius:calc(12px + var(--rim));
+ box-shadow:0 0 0 2px #3d4f60,0 0 0 6px #fff4dc,0 4px 0 6px #beb7a9,0 9px 0 5px #25354a,0 20px 45px #030d1a99;
+}
+#pc-work{
+ position:relative;overflow:hidden;isolation:isolate;
+ background:#5c6499 url(horizon.svg) center center / cover no-repeat;
+}
+#pc-work::before{
+ content:'';position:absolute;inset:0;pointer-events:none;
+ background:linear-gradient(90deg,#10163c52,transparent 30%,transparent 80%,#19153433),linear-gradient(#12265333,transparent 32%);
+}
+#pc-apps{
+ display:grid;grid-template-columns:repeat(2,1fr);gap:clamp(6px,1.8vh,24px) 4px;position:absolute;
+ left:clamp(10px,1.8vw,34px);top:clamp(12px,3.5vh,44px);font-size:clamp(13px,1.65vh,17px);font-weight:550;
+}
+#pc-apps[inert]{display:none}
+#pc-apps button{
+ flex-direction:column;gap:8px;border-radius:12px;position:relative;width:6.4em;padding:.52em 0;
+ text-shadow:0 1px 2px #131630,0 0 6px #14173b,0 0 9px #14173b;
+}
+.pc-icon{
+ display:block;flex:none;width:var(--icon);height:var(--icon);position:relative;
+ border-radius:26%;background:linear-gradient(160deg,var(--light) -18%,var(--base) 87%);
+ box-shadow:inset 0 1px 1px #fff9,inset 0 -2px #12173729,0 2px 4px #0d14324a;
+}
+.pc-icon svg{width:100%;height:100%;filter:drop-shadow(0 1px 1px #101a403d)}
+.pc-locked .pc-icon{filter:saturate(.2)}
+.pc-locked .pc-icon:after,.pc-locked .pc-icon:before{
+ content:'';position:absolute;bottom:-4%;right:-5%;background:#e3e9f4;border:1.5px solid #233653;border-radius:20%;
+ width:34%;height:27%;box-sizing:border-box;
+}
+.pc-locked .pc-icon:before{background:#263553;right:1%;bottom:14%;width:22%;height:22%;border:2px solid #e3e9f4;border-radius:55%}
+#pc-apps button>b,#pc-dock button>b{
+ display:grid;place-items:center;position:absolute;top:2%;left:calc(50% + var(--icon)*.22);
+ font-size:13px;line-height:1;min-width:20px;height:20px;padding-inline:3px;border-radius:10px;
+ background:#e33f51;color:white;text-shadow:none;box-shadow:0 0 0 1.5px #15263a;
+}
+#monitor #pc-work .pc-ready,#monitor #pc-dock .pc-ready{color:#07342d;background:#72f6c9}
+#pc-status{
+ position:absolute;top:clamp(16px,4.5vh,50px);right:clamp(16px,2.5vw,54px);padding:1.1em 1.25em .55em;
+ font-size:clamp(14px,1.8vh,19px);font-weight:470;min-width:14.5em;
+ background:linear-gradient(130deg,#172740df,#1c2543a8);border:1px solid #fff5;box-shadow:0 9px 24px #28214c22;border-radius:16px;
+}
+#pc-status small{letter-spacing:.11em;text-transform:uppercase;font-size:.72em;font-weight:650;color:#b9d7fc}
+#pc-status strong{display:block;font-size:1.23em;margin:.34em 0 .74em;letter-spacing:-.025em}
+#pc-status em{color:#94a8c2;margin:0 .14em}
+#pc-status button{
+ display:flex;justify-content:flex-start;gap:.8em;--icon:2.44em;text-align:left;width:100%;border-top:1px solid #fff3;
+ padding:.7em 0;font-size:.86em;line-height:1.4;color:#dde7fc;
+}
+#pc-status button span{margin-right:auto}
+#pc-status button b{font-weight:600;font-size:1.08em;color:white}
+#pc-behind{
+ position:absolute;align-items:center;justify-content:flex-start;top:10px;left:14px;padding:10px 12px;gap:9px;--icon:23px;
+ font-size:14px;min-width:200px;background:#263752e8;color:white;box-shadow:0 5px 19px #07132455;border:1px solid #fff5;border-radius:12px;
+}
+#monitor.pc-max #pc-behind{display:none}
+
+/* Taskbar remains outside the scrolling surface. */
+#pc-dock{
+ --icon:calc(var(--dock)*.56);display:flex;align-items:center;padding:0 clamp(6px,1.2vw,22px);gap:clamp(2px,.41vw,10px);
+ background:linear-gradient(#203251,#122038);border-top:1px solid #93acc34a;
+ font-size:clamp(13px,1.6vh,17px);font-weight:510;white-space:nowrap;
+}
+#pc-dock button{
+ position:relative;height:84%;border-radius:8px;min-width:var(--dock);padding:0 .8em;gap:.6em;
+}
+#pc-dock [data-arg=home] .pc-icon{background:transparent;box-shadow:none}
+#pc-dock [data-arg=home]{margin-right:.35em;padding:0}
+#pc-dock [data-arg=home] span{display:none}
+#pc-dock [data-arg=home]::before{content:'';position:absolute;right:-.32em;height:58%;width:1px;background:#ffffff38}
+#pc-dock .pc-running:after,#pc-dock .pc-focus:after{
+ content:'';position:absolute;bottom:-1px;border-radius:3px;background:#a1b5ce;width:18%;height:3px;
+}
+#pc-dock .pc-focus{background:#cee5ff1d;box-shadow:inset 0 0 0 1px #d9eeff12}
+#pc-dock .pc-focus:after{background:var(--sea);width:48%}
+#pc-dock button>b{left:calc(.75em + var(--icon)*.64);font-size:11px;min-width:17px;height:17px}
+#pc-cash{margin-left:auto;color:var(--sea);font-variant-numeric:tabular-nums;font-size:1.1em}
+#pc-clock{padding:0 .8em;color:#e8eff9;font-variant-numeric:tabular-nums}
+#pc-dock #pc-exit{background:#354a67;border:1px solid #8ba5ba4d;height:73%;font-weight:560}
+
+/* Foreground window */
+#monitor #panel{
+ color:var(--ink);position:absolute;max-width:calc(100% - 44px);max-height:calc(100% - 44px);
+ box-shadow:0 24px 54px #05143266,0 6px 16px #05143252,0 0 0 1px #c6d7eb61;border:0;border-radius:14px;
+ animation:none;
+}
+#monitor #panel.company{width:1000px}
+#monitor #panel.webshop{width:1120px}
+#monitor[data-app=home] #panel{display:none}
+#monitor.pc-max #panel{max-width:100%;max-height:100%;width:100%;height:100%;border-radius:0;box-shadow:none}
+#monitor.pc-max #panel article{flex:1}
+#monitor.pc-max #panel.company article>:is(.wb,.ai-home,.ai-launch):has(>.ai-pair){display:grid;grid-template-columns:minmax(0,1fr)}
+#monitor.pc-max #panel.company article>:is(.ai-pair,.wb,.ai-home,.ai-launch,.pc-start),
+#monitor.pc-max #panel.company article>:is(.wb,.ai-home,.ai-launch)>.ai-pair{min-height:100%}
+#monitor #panel>header,#monitor #panel>.bl-browser{
+ --icon:25px;min-height:44px;flex:none;cursor:grab;gap:10px;flex-wrap:nowrap;padding:0 0 0 13px;touch-action:none;
+}
+#monitor #panel>header{background:linear-gradient(#243753,#1a2a43);border-bottom:1px solid #859cbf40}
+#monitor #panel>header h2{
+ flex:0 1 auto;padding:0;margin:0;position:static;clip-path:none;font-size:15px;font-weight:600;letter-spacing:-.01em;
+ overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+}
+#monitor #panel>header h2:before{content:none}
+#monitor #panel>header .ai-nav,#monitor #panel>header .ai-store{
+ border:0;background:#ffffff14;color:white;box-shadow:none;font-weight:510;border-radius:7px;
+ font-size:13px;min-height:32px;height:32px;
+}
+#monitor #panel>header .ai-nav{margin-left:8px}
+#monitor #panel>header .ai-store{width:34px;padding:6px}
+#monitor #panel>header .ai-store svg{width:21px;height:21px}
+#monitor #panel .pc-controls{margin-left:auto;display:flex;align-self:stretch;flex:none;gap:0}
+#monitor #panel .pc-controls button{
+ color:inherit;width:46px;padding:0;min-height:100%;margin:0;border:0;box-shadow:none;border-radius:0;background:transparent;
+}
+#monitor #panel .pc-controls svg{width:18px;height:18px}
+#monitor #panel button:focus-visible{outline-offset:-3px}
+#monitor #panel .bl-address{max-width:760px}
+#monitor #panel .pc-address{
+ flex:1;max-width:33em;border-radius:6px;margin-left:auto;background:#101c31;color:#c5d6e8;padding:6px 12px;line-height:1.2;
+ font-size:13px;font-weight:460;letter-spacing:.012em;
+}
+
+/* Order tracking, anchored action and a single scrolling packing list */
+#monitor #panel.shipments{width:580px;background:white}
+#monitor #panel.shipments article{padding:0}
+.pc-route{
+ display:grid;grid-template-columns:auto 1fr auto;gap:4px 16px;align-items:center;--icon:62px;
+ background:linear-gradient(110deg,#192842,#422d4b);padding:1.5em;color:white;
+}
+.pc-route .pc-icon{grid-row:1/3}
+#panel .pc-route h3{font-size:1.54em;align-self:end;margin:0}
+#panel .pc-route p{margin:0;color:#f3d9e3;grid-column:2;align-self:start}
+.pc-route strong{grid-column:3;grid-row:1/3;font-size:1.6em;color:var(--yellow);font-variant-numeric:tabular-nums}
+.pc-manifest:empty{display:none}
+.pc-manifest:not(:empty){padding:1em 1.5em .65em}
+.pc-manifest>strong{display:block;color:#95435d;font-size:.92em;margin:.15em 0}
+.pc-manifest ul{margin:0 0 .55em;padding:0}
+.pc-manifest li{display:flex;justify-content:space-between;border-bottom:1px solid #dae1e9;gap:.8em;padding:.46em 0;font-weight:490}
+.pc-manifest li b{font-weight:550;white-space:nowrap;color:#53637a}
+#panel.shipments footer{
+ flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;
+ background:#f0f4f9;border-top:1px solid #cad3df;padding:14px 1.5em;
+}
+#panel.shipments footer .prime{padding-inline:1.25em}
+
+/* Studio launcher */
+.pc-start{display:grid;grid-template-columns:43% 57%;min-height:min(40vh,330px)}
+.pc-start>div{display:flex;flex-direction:column;gap:1em;padding:var(--edge);justify-content:center}
+.pc-start>div:first-child{
+ align-items:center;background:radial-gradient(ellipse at top,#18655f,transparent 72%),#132b3f;color:white;--icon:clamp(46px,9vh,82px);
+}
+.pc-start>div:first-child strong{font-size:1.65em;letter-spacing:-.04em}
+.pc-start>div:first-child button{min-width:60%}
+.pc-start>div+div{min-width:0}
+#monitor #panel .pc-start>div+div button{background:white;color:#184267;justify-content:space-between}
+
+/* Freelance board */
+#monitor[data-app=jobs] #panel{background:#edf2f4}
+#monitor .ai-brief{background:linear-gradient(105deg,#173e48,#14635f);padding:1.2em 1.5em}
+#monitor .ai-brief .ai-title{color:#fff5db}
+#monitor #panel .ai-brief .ai-note{color:#d6f6f2}
+#monitor .ai-jobs{gap:var(--gap);padding:var(--gap)}
+#monitor .ai-jobs>div{
+ padding:1.12em;gap:.78em;border:1px solid #d1dce0;border-radius:12px;
+ box-shadow:0 2px 4px #15263a0b;background:white;
+}
+#monitor .ai-bid{align-items:center}
+#monitor .ai-bid .ai-title{font-size:1.12em}
+#monitor .ai-bid>b{color:#087863}
+#monitor #panel .ai-jobs button:first-of-type{background:#176666;color:white;border-color:#0c5b54}
+#monitor #panel .ai-jobs .ai-link{background:transparent;color:#39607f;border:0;box-shadow:none;font-weight:510}
+@media(hover:hover){
+ #pc-apps button:hover,#pc-dock button:hover,#monitor #panel>header .ai-nav:hover,#monitor #panel>header .ai-store:hover,
+ #monitor #panel .pc-controls button:hover{background:#ffffff24}
+ #monitor #panel .bl-browser .pc-controls button:hover{background:#aebfd84d}
+ #monitor #panel .pc-controls [data-do=osClose]:hover{background:#d95252;color:white}
+ #pc-apps button:hover .pc-icon{translate:0 -2px}
+}
+@media(prefers-reduced-motion:no-preference){
+ #pc-apps .pc-icon{transition:translate .14s ease}
+}
+@media(max-width:1230px),(max-width:1440px) and (min-height:980px),(max-height:590px){
+ #pc-dock [data-arg] span{display:none}
+ #pc-dock [data-arg]{padding:0}
+ #pc-dock button>b{left:calc(50% + var(--icon)*.19)}
+}
+@media(max-width:960px),(max-height:590px){
+ #veil.pc{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);background:#122038}
+ #monitor{--dock:clamp(42px,11vh,54px);border:0;border-radius:0;box-shadow:none;height:calc(100% - env(safe-area-inset-bottom))}
+ #monitor #panel>header,#monitor #panel>.bl-browser{cursor:default;gap:7px;min-height:38px;padding-left:9px;--icon:23px}
+ #monitor #panel .pc-controls button{width:43px}
+ #monitor #panel .pc-controls [data-do=osMax]{display:none}
+ #monitor #panel .pc-address{font-size:12px;padding:4px 9px}
+ #monitor .ai-jobs>div{padding:.68em;gap:.48em}
+ #monitor .ai-brief{padding:.6em 1em}
+ #monitor .ai-jobs{gap:6px;padding:6px}
+ #monitor #panel.shipments article{display:grid;grid-template-columns:40% 60%}
+ #monitor #panel.shipments article:not(:has(li)){grid-template-columns:100%}
+ .pc-route{display:flex;flex-direction:column;justify-content:center;padding:1em;text-align:center;--icon:clamp(40px,12vh,60px)}
+ #panel .pc-route h3,#panel .pc-route p{align-self:center}
+ #panel .pc-route h3{font-size:1.22em;margin:.2em 0}
+ .pc-route strong{font-size:1.32em}
+ .pc-manifest:not(:empty){padding:.7em 1em;overflow-y:auto;overscroll-behavior:contain}
+ .pc-manifest li{padding:.37em 0}
+ #panel.shipments footer{padding:7px 1em}
+ #pc-apps{font-size:13px;gap:1vh 4px;top:3vh;left:2vw}
+ #pc-apps button{gap:5px;padding:.35em 0}
+ #pc-status{font-size:13px}
+}
+@media(max-width:783px),(max-height:450px){
+ #pc-clock{display:none}
+ #pc-cash{margin-right:.6em}
+ #pc-dock{font-size:13px;padding:0 .8vw;gap:.45vw}
+ #pc-dock [data-arg]{min-width:clamp(42px,7.5vw,52px)}
+ #pc-dock button>b{top:-2px}
+ #monitor #panel>header,#monitor #panel>.bl-browser{min-height:34px;gap:6px;--icon:22px}
+ #monitor #panel>header h2{font-size:13.5px}
+ #monitor #panel>header .ai-nav,#monitor #panel>header .ai-store{height:30px;min-height:30px;font-size:12px}
+ #monitor #panel>header .ai-nav{margin-left:1px}
+ #monitor .ai-jobs>div{gap:5px;padding:7px}
+ #monitor .ai-brief{padding:6px 10px}
+ #monitor #panel.company .ai-jobs .ai-link{min-height:30px}
+ #pc-apps{--icon:clamp(33px,10.5vh,42px);gap:1vh 0}
+ #pc-apps button{padding:.39em 0}
+ #pc-status{font-size:12px;padding:.8em 1em .25em;min-width:13em}
+ #pc-status strong{margin:.2em 0 .42em}
+ #pc-status button{padding:.6em 0}
+}
+@media(max-width:660px),(max-height:355px){
+ #monitor .ai-jobs{gap:4px;padding:4px}
+ #monitor .ai-jobs>div{padding:5px;gap:3px;border-radius:7px}
+ #monitor #panel.company .ai-jobs .ai-note{line-height:1.15}
+ #monitor .ai-bid .ai-title{font-size:1em}
+ #monitor #panel .pc-address{display:none}
+ #pc-apps{font-size:12px;left:1vw}
+ #pc-status{right:2vw}
+ #pc-dock #pc-exit{padding:0 .55em;font-size:.94em}
+ #pc-dock button>b,#pc-apps button>b{font-size:10px;min-width:15px;height:15px}
+ #monitor #panel.shipments footer{padding:5px .8em}
+ .pc-start>div{gap:.7em}
+}
+@media(max-width:530px){
+ #pc-dock{font-size:12px}
+ #pc-dock [data-arg]{min-width:8vw}
+ #pc-dock [data-arg=home]{margin:0}
+ #pc-cash{margin-right:.3em}
+ #monitor #panel>header .ai-store{display:none}
+}

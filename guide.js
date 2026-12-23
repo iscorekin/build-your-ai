@@ -133,7 +133,11 @@ function traffic(streams){
  for(const q of streams){
    const fresh=Math.min(q.served,q.demand);
    a.served+=q.served;a.fresh+=fresh;a.demand+=q.demand;a.queue+=q.queue;
-   if(q.served)a.income+=q.income*fresh/q.served;
+   if(q.served)a.income+=(q.publicIncome??q.income)*fresh/q.served;
+   if(q.client){
+     a.income+=q.client.income;a.fresh+=q.client.served;
+     a.served+=q.client.served;a.demand+=q.client.demand;
+   }
  }
  return {...a,backlog:a.served-a.fresh};
 }
@@ -152,7 +156,7 @@ function guide(s,ui,z){
  if(s.fault==='lan'&&(s.selected!==s.faultRig||a!=='desk'||held&&held!=='plug2'))return goal('Нет сети','Проверь '+rigName(s.rigs[s.faultRig],s.faultRig),'repair',0,0,time(s.deadline),true);
  if(a==='hall'){
    if(!z.tf&&!R.reason(s,'connect'))return grid();
-   if(s.company&&!s.legacy&&!s.orders.length&&r.type==='pc'&&!r.on&&
+   if(s.company&&!s.legacy&&!s.orders.length&&!r.on&&
       (missingSlot(r)>=0||!r.started))return goal('Сборка ПК','Открой '+rigName(r,s.selected)+' для сборки','desk');
    if(!s.company&&m&&m.room>s.room)return goal('Переезд','Открой карту города','movePanel');
    return goal(R.rooms[s.room].name,'Выбери машину','rig',0,0,s.rigs.length+' / '+R.rooms[s.room].limit);
@@ -257,6 +261,7 @@ function guide(s,ui,z){
    if(!project&&!s.legacy){
      const own=s.company.archive.filter(x=>!x.contract);
      const text=!own.some(x=>x.active)?'На монитор · выпусти ИИ для дохода':
+       s.room>=1&&s.company.demo?.best===3?'На монитор · большие клиенты':
        s.room===1?'На монитор · демо-день '+R.demoDay(s).count+'/3':
        s.company.tech>=2&&!s.room?'На монитор · сделка за лофт':
        starterVector(s,z)?'На монитор · купи Вектор 4':

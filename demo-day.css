@@ -58,3 +58,83 @@
 }
 @media(max-width:495px){.demo-day .ai-pair{grid-template-columns:auto}}
 @media(prefers-reduced-motion:reduce){.demo-speech{animation:none}}
+
+/* A live switchboard. The left side always reflects the actual contracts. */
+.client-goal,.client-flow,#panel.company .client-row,#panel.company .client-voice{
+ display:flex;align-items:center;justify-content:space-between;gap:.5em;text-align:left
+}
+.client-board .ai-monitor{justify-content:center}
+.client-goal b{font-size:1.22em;line-height:1.08}
+.client-goal span{color:#ffe18e;font-weight:750}
+.client-target{margin-top:-.24em}
+#panel.company .client-row{
+ background:#11283e;border:2px solid #6286a0;box-shadow:0 3px #0b1b2d;
+ position:relative;overflow:hidden;padding:.65em .76em;color:#e7f7ff
+}
+#panel.company .client-row.ai-on{background:#214d62;border-color:#ffda70;color:#ffecb7}
+.client-row i{position:absolute;bottom:0;left:0;height:3px;background:#55fdd4}
+.client-row strong{font-size:.92em;color:#76fadd;white-space:nowrap}
+.client-row span,.client-voice span{min-width:0;flex:1}
+.client-row small{color:#bfdaea}
+.client-row small,.client-voice b,.client-board .demo-cast b{
+ white-space:nowrap;text-overflow:ellipsis;overflow:hidden;display:block
+}
+#panel.company .client-gear{color:#c8fefd;background:#1d5163;border-color:#75cfc9;box-shadow:0 3px #14314c}
+#panel.company .client-gear small{color:#c0dfec}
+.client-board .ai-buttons>.ai-link{flex:0 0 auto}
+#panel.company .client-locked:not(.ai-on){background:#dde6eb;color:#455a6e;box-shadow:none;border-color:#93a9b7}
+#panel.company .client-voice{
+ background:#cff7eb;color:#114c40;border-color:#409d8e;box-shadow:0 3px #297e78;
+ border-radius:1em 1em 1em 4px;padding:.62em .7em;width:100%;margin-top:.38em
+}
+.client-voice strong{font-size:.87em;color:#056c60}
+.client-flow{font-size:.91em}
+.client-flow span{font-weight:600;text-align:right}
+.client-forecast{border-block:1px solid #b8beae;padding:.65em 0}
+.client-forecast strong{color:#105955;font-size:1.18em;white-space:nowrap;letter-spacing:-.02em}
+.client-forecast strong span{color:#587079;font-weight:500}
+.client-forecast .ai-note{margin-top:.25em}
+.client-board .demo-cast>small{max-width:43%}
+.client-board .demo-cast-list button:disabled{opacity:.76}
+.client-win{display:grid;gap:.75em;min-width:0}
+.client-win .ai-title{font-size:1.7em;color:#085a4c}
+.client-win .demo-speech{align-items:center}
+.client-win .demo-speech b{display:block}
+.client-board:has(.client-win) .ai-monitor{
+ background:radial-gradient(#f8cc71a6 1px,transparent 1.6px) 0 0/30px 30px,
+ radial-gradient(#79eccca6 1px,transparent 1.6px) 13px 12px/39px 39px,linear-gradient(140deg,#193956,#06494a)
+}
+@media(max-height:440px),(max-width:750px){
+ #panel.company .client-board :is(.client-gear,.client-row,.client-voice){padding:.35em .52em}
+ .client-board .client-forecast{padding:.35em 0}
+ .client-board .ai-control,.client-board .ai-monitor,.client-win{gap:7px}
+ .client-goal b{font-size:1.1em}
+ .client-flow{font-size:.89em}
+}
+@media(max-height:355px),(max-width:655px){
+ .client-board .ai-monitor,.client-board .ai-control{gap:5px;padding:7px 8px}
+ #panel.company .client-board :is(.client-gear,.client-row,.client-voice){padding:3px 6px;min-height:36px}
+ #panel.company .client-row{padding-bottom:5px}
+ .client-board .client-forecast{padding:.25em 0;font-size:.95em}
+ .client-board .client-forecast strong{font-size:1.1em}
+ .client-goal b{font-size:1em}
+ .client-goal span,.client-board .client-row{font-size:.94em}
+ .client-voice strong{font-size:.84em}
+ .client-board .client-target{margin-top:0}
+ .client-board .demo-cast-list{max-height:127px}
+ .client-win{gap:6px}
+ .client-win .ai-title{font-size:1.3em}
+}
+#monitor.pc-max #panel.company article>.client-board{display:grid;grid-template-columns:minmax(0,1fr);min-height:100%}
+#panel.company .client-gear{display:flex;flex-direction:column;line-height:1.08;gap:1px}
+.client-board .client-row bdi{max-width:calc(100% - 6.7em)}
+@media(max-height:355px),(max-width:655px){
+ .client-board .ai-control,.client-board .ai-monitor{padding-block:6px;gap:4px}
+ .client-board .client-flow{font-size:.88em}
+ #panel.company .client-row{gap:4px}
+ .client-row b{font-size:.97em}
+ .client-row strong{font-size:.88em}
+ .client-goal span{font-size:.89em}
+ .client-board .ai-monitor{gap:5px}
+ .client-board .client-row bdi{max-width:calc(100% - 6.3em)}
+}

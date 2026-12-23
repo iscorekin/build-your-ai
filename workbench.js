@@ -142,7 +142,7 @@ function verdict(p,old,v,feedback){
  if(!old)return '';
  const grade='<b class="'+(v.score<old.score?'ai-warn':'')+'">Оценка '+old.score+' → '+v.score+'/10</b>';
  const fix=feedback&&same(p,recipes[feedback.mode])&&v.defect;
- const status=feedback?.met?(feedback.bonus?'За просьбу +'+feedback.bonus+' чел.':'Просьба выполнена'):
+ const status=p.broadcast?(v.defect?'За правку +1 балл':''):feedback?.met?(feedback.bonus?'За просьбу +'+feedback.bonus+' чел.':'Просьба выполнена'):
   fix?esc(feedback.hint):v.score<=6?'Ответ отпугнёт людей':feedback?'Попробуй «'+modes[feedback.mode]+'»':'';
  return '<div class="wb-verdict" aria-live="polite" data-met="'+(feedback?.met?'yes':'no')+'">'+
    '<strong>'+status+'</strong>'+grade+'</div>';
@@ -250,8 +250,9 @@ function projection(s,p,q,tf,detail){
  const label=(update?'Доход '+version(p):'Доход ИИ')+' · без очереди';
  const heading='<span class="wb-metric">'+label+(update?'<u>'+(compare?'Свернуть':'Подробнее')+'</u>':'')+'</span>';
  const income='<strong class="wb-income'+(b.income<a.income?' wb-loss':'')+'">'+(update?change(a.income,b.income):'≈'+rate(b.income))+'</strong>';
- const people='<span class="wb-users">Аудитория '+(update?a.users+' → ':'')+b.users+'</span>';
- const measure='<span class="ai-throughput'+(b.limited?' wb-loss':'')+'">'+fmt(b.served)+' из '+fmt(b.demand)+' отв/с</span>';
+ const people='<span class="wb-users">'+(b.client?esc(ClientJobs.names[b.client.index]):'Аудитория '+(update?a.users+' → ':'')+b.users)+'</span>';
+ const stream=b.client||b;
+ const measure='<span class="ai-throughput'+(b.limited?' wb-loss':'')+'">'+fmt(stream.served)+' из '+fmt(stream.demand)+' отв/с</span>';
  let flow='<span class="wb-flow">'+people+measure+'</span>';
  if(compare){
    const {before,after,demand}=compare;
@@ -349,7 +350,7 @@ function render(s,ui,z){
  const old=p.version&&c.archive.find(a=>a.line===p.line&&a.version===p.version-1);
  const feedback=old&&T.feedback(s,p);
  if(!ui.aiCancel&&p.stage==='event')return eventScene(s,p,tf,v,feedback);
- const brief=s.room===1&&!s.legacy?DemoDay.brief(s,ui,p,v):'';
+ const brief=s.room>=1&&!s.legacy?DemoDay.brief(s,ui,p,v):'';
  const intro=p.contract?note(esc(p.contract.task)+' · '+esc(T.audiences[p.audience])):
    c.tech>=0?note(esc(T.types[p.type])+' для '+audienceGenitive[p.audience]+' · '+esc(T.topics[p.topic])):'';
  const speedWarning=editing&&!p.contract&&p.points[2]===4;
@@ -362,7 +363,7 @@ function render(s,ui,z){
    (terms||badge(s,p,editing&&!p.contract&&!ui.aiCancel)+(old?'':intro))+dialog(p,v,false,c.tech<0&&p.stage==='training')+
     (editing&&!order&&v.insight?note(esc(v.insight),'ai-market'):'');
  const team=ui.aiCancel?'':teammate(s,p,z);
- const left=screen+(speedWarning?note('На полной скорости спрос падает на треть.','wb-hint'):'')+
+ const left=screen+(speedWarning?note(p.broadcast||forecast?.after.client?'Обычный спрос падает на треть.':'На полной скорости спрос падает на треть.','wb-hint'):'')+
    (editing&&!ui.aiCancel&&!order?loftChoice(s,p,tf,team):team);
  let right;
  if(ui.aiCancel&&c.tech>=0){

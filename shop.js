@@ -224,10 +224,10 @@ function product(s,p){
 function places(s){
  const room=R.rooms[s.room],used=s.rigs.length;
  const taken=R.capacity(s),reserved=taken-used,free=room.limit-taken;
- let tip='У ворот открой коробки и забери каждый предмет.';
+ let tip=s.legacy?'У ворот открой коробки и забери каждый предмет.':'Весь заказ можно забрать одним нажатием.';
  let action='';
  if(reserved){
-   tip='Нажми на коробку, затем на предмет.';
+   tip=s.legacy?'Нажми на коробку, затем на предмет.':'Заказ появится в доставке.';
    action='<button data-do="delivery">'+glyph('truck')+'К доставке</button>';
  }else if(!free){
    const last=s.room===R.rooms.length-1;
@@ -245,17 +245,17 @@ function places(s){
    '<span>Занято '+used+'/'+room.limit+'</span><span>Свободно '+free+'</span><span>В заказах '+reserved+'</span></div>'+
    '<div class="bl-tip">'+tip+'</div>'+action+'</div>';
 }
-function catalogue(s,tab,ids){
+function catalogue(s,tab,ids,spotlight){
  const items=inventory.filter(p=>tabFor(p.slot)===tab);
- const showcase=tab===2&&s.room===1&&!s.legacy&&R.demoDay(s).unlocked;
+ const showcase=tab===2&&s.room>=1&&!s.legacy&&R.demoDay(s).unlocked;
  if(showcase)items.push(R.parts.pc40);
  items.forEach(p=>ids.add(p.id));
  const best=recommend(s);
- if(tab===5)return '<div class="bl-heading bl-cable-heading"><b>Для ПК нужны оба кабеля</b><span>'+glyph('truck')+'До ворот за '+R.deliverySeconds(items[0])+' с</span></div><div class="bl-cables">'+items.map(p=>feature(s,p,best)).join('')+'</div>';
- const show=showcase?R.parts.pc40:items.find(p=>p.id===best)||items.find(p=>p.id==='gpu4'||p.id==='case')||
+ if(tab===5)return '<div class="bl-heading bl-cable-heading"><b>Для ПК нужны оба кабеля</b><span>'+glyph('truck')+ 'Доставка за '+R.deliverySeconds(items[0])+' с</span></div><div class="bl-cables">'+items.map(p=>feature(s,p,best)).join('')+'</div>';
+ const show=showcase?items.find(p=>p.id===spotlight)||R.parts.pc40:items.find(p=>p.id===best)||items.find(p=>p.id==='gpu4'||p.id==='case')||
   items.find(p=>!R.reason(s,'buy',p.id)&&!label(s,p))||items[0];
  return (tab===2?places(s):'')+feature(s,show,best)+
-  '<div class="bl-heading"><b>'+categories[tab]+'</b><span>'+glyph('truck')+'До ворот за '+R.deliverySeconds(show)+' с</span></div>'+
+  '<div class="bl-heading"><b>'+categories[tab]+'</b><span>'+glyph('truck')+ 'Доставка за '+R.deliverySeconds(show)+' с</span></div>'+
   '<div class="bl-products">'+items.filter(p=>p!==show).map(p=>product(s,p)).join('')+'</div>';
 }
 function resale(s,ids){
@@ -310,16 +310,16 @@ function stamp(s,tab){
 let lastStamp='';
 window.shopPage=(s,ui)=>{
  const tab=ui.tab||0,ids=new Set(),bill=R.cartSummary(s);
- const content=tab===4?cart(s,ids,bill):tab===3?resale(s,ids):catalogue(s,tab,ids);
+ const content=tab===4?cart(s,ids,bill):tab===3?resale(s,ids):catalogue(s,tab,ids,ui.clientKit);
  lastStamp=stamp(s,tab);
  const due=s.orders.filter(o=>!o.left).length;
  const count=due||s.orders.length;
- const delivery=due?'У ворот':count?'В пути':'Доставка';
+ const delivery=due?(s.legacy?'У ворот':'Готово'):count?'В пути':'Доставка';
  const tabs=[0,1,5,2,3].map(i=>'<button data-do="tab" data-arg="'+i+'" aria-pressed="'+(tab===i)+'">'+categories[i]+'</button>').join('');
  return figures(ids)+
   '<div class="bl-browser"><button data-do="computer" aria-label="На рабочий стол">'+glyph('back')+'<span>Рабочий стол</span></button>'+
   '<div class="bl-address">'+glyph('secure')+'bytelot.game.local<span>/'+routes[tab]+'</span></div>'+
-  '<button data-do="close" aria-label="Закрыть магазин">'+glyph('close')+'</button></div>'+
+  (s.legacy?'<button data-do="close" aria-label="Закрыть магазин">'+glyph('close')+'</button>':SiliconDesktop.controls)+'</div>'+
   '<div class="bl-head"><h2 id="title">'+logo+'Байтолёт</h2><div class="bl-nav">'+tabs+'</div>'+
   '<button class="bl-orders" data-do="delivery" aria-label="'+delivery+' · '+count+'">'+glyph('truck')+'<span>'+delivery+'</span>'+
   (count?'<b>'+count+'</b>':'')+'</button><div class="bl-balance">'+glyph('wallet')+'<span>'+money(Math.floor(s.cash))+'</span></div>'+

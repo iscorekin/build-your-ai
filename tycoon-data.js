@@ -3,6 +3,12 @@
 // Each benchmark has three answers and a different bottleneck.
 // The six-point target belongs to the audience, then shifts with the task.
 const data={
+ regions:['Город','Страна','Мир'],
+ businesses:[
+   {name:'Сеть кофеен',demand:2100,speed:100,rates:[.18,.23,.30]},
+   {name:'Служба доставки',demand:900,speed:16,rates:[.65,1.15,1.40]},
+   {name:'Спортканал',demand:1500,speed:40,rates:[.36,.50,.65]}
+ ],
  roles:[
    {role:'Тестировщик',effect:'Без дефекта, +1 балл до 10'},
    {role:'Маркетолог',effect:'+40% спроса'},
