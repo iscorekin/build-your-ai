@@ -144,11 +144,68 @@ function verdict(p,old,v,feedback){
  return '<div class="wb-verdict" aria-live="polite" data-met="'+(feedback?.met?'yes':'no')+'">'+
    '<strong>'+status+'</strong>'+grade+'</div>';
 }
+// The same release is evaluated three ways. Show what changes, not a
+// percentage that might be capped by the rating or a helper.
+function repeated(answer){
+ const sentence=answer.split(/(?<=[.!?])\s/)[0];
+ const piece=sentence.length<=36?sentence:sentence.slice(0,32).replace(/\s+\S*$/,'')+'…';
+ return esc(piece)+' <span>'+esc(piece)+'</span>';
+}
+function eventScene(s,p,tf,v,feedback){
+ const event=T.event(s,tf),[first,second,skip]=event.options;
+ const blog=first.key==='sponsor',demo=first.key==='polish';
+ const helper=T.helper(p,s),tested=helper?.index===0;
+ const quote=blog?'«Покажу бота подписчикам! Научишь его мему из чата?»':
+   demo?esc(event.description):repeated(v.answer);
+ let why;
+ if(blog)why=tested?'Тестировщик «<bdi>'+esc(helper.name)+'</bdi>» уберёт копии мема.':
+   'В чате сто копий мема. Бот выучит повторы.';
+ else if(demo)why=first.score===second.score&&first.score===10?'Даже при спешке будет 10/10.':first.score===skip.score?'Оценка уже максимальная. Дольше учить незачем.':
+   second.score===skip.score?'Ускорение не изменит оценку.':'Можно ускориться, но пострадает качество.';
+ else why=first.score===second.score?(first.score===10?'И без эксперта будет 10/10. Он только сэкономит время.':'Эксперт ускорит очистку. Оценка не изменится.'):
+   (p.points[1]<2?'В данных дубли и пропуски. ':'В данных дубли. ')+'Эксперт очистит всё сразу и добавит балл.';
+ const all=event.options.every(o=>o.met),some=event.options.some(o=>o.met);
+ const common=all&&first.bonus?'<strong>'+(blog?'Уже учтено '+first.bonus+' за просьбу':'За просьбу +'+first.bonus+' чел.')+'</strong>':'';
+ const request=feedback&&some?'<div class="wb-event-request"><b>'+esc(feedback.name)+'</b> '+esc(feedback.text)+common+'</div>':'';
+ const identity='<div class="wb-event-id">'+face(p.icon)+'<bdi>'+esc(p.name)+'</bdi><span>'+version(p)+'</span></div>';
+ const story=identity+title(esc(event.title))+'<div class="ai-reply">'+quote+'</div>'+note(why)+request;
+ const choices=event.options.map(o=>{
+   const price=o.price?' · '+money(o.price):'';
+   const reach=blog?'<span class="wb-event-users">≈'+fmt(o.users,0)+' чел.</span>':
+     '<span class="wb-event-eta">'+(Number.isFinite(o.eta)?duration(o):'ПК выключен')+'</span>';
+   const credited=blog?'Из них '+o.bonus+' за просьбу':'За просьбу +'+o.bonus+' чел.';
+   const ask=!some||all?'':o.met?(o.bonus?credited:'Просьба выполнена'):o.met===false?'Просьба не выполнена':'';
+   const trouble=o.defect?(o.key==='viral'||o.key==='skip'&&!demo&&!blog?'Дубли':'Теряет детали'):'';
+   const detail=trouble?(o.met===false&&some&&feedback?.reward?'Без бонуса · '+trouble:trouble):ask||
+     (o.key==='viral'&&tested?'Без дублей':'');
+   const missing=o.price-s.cash;
+   const shortage=!o.available?'<span class="wb-shortage">Не хватает '+(missing<1?'&lt; $1':money(o.price-Number(s.cash.toFixed(1))))+'</span>':'';
+   const result='<span class="wb-event-score">'+o.score+'/10</span>';
+   return button('<span class="wb-event-action"><b>'+esc(o.text)+price+'</b>'+result+'</span>'+
+     '<span class="wb-event-result"'+(o.met===null?'':' data-met="'+(o.met?'yes':'no')+'"')+'>'+reach+
+       (detail?' · '+detail:'')+shortage+'</span>','aiEvent',o.key,'wb-decision','',!o.available);
+ }).join('');
+ const right=title(blog?'Аудитория при выпуске':'Время до проверки и оценка')+choices+
+   button('Отменить проект','aiConfirm','','ai-link wb-cancel');
+ return wrap(story,right,'wb-event');
+}
+function outcome(s,p,forecast){
+ if(!p.choice)return '';
+ const tested=T.helper(p,s)?.index===0;
+ const reach=forecast?' · ≈'+forecast.after.users+' чел.':'';
+ const text={
+  clean:'Дубли убраны вручную',buy:'Чистые данные загружены',expert:'Эксперт убрал дубли',
+  viral:tested?'Тестировщик убрал дубли мема':p.fixed?'Мем без дублей'+reach:'Мем разлетелся'+reach,
+  sponsor:'Обзор вышел'+reach,rush:'Показали раньше',polish:'Бота доработали',
+  skip:p.duplicates?(p.fixed?'Дубли исправлены':'Оставили как есть') :s.company.count%6===3?'Без рекламы':'Показали по плану'
+ }[p.choice];
+ return text?'<div class="wb-consequence" data-choice="'+p.choice+'">'+text+'</div>':'';
+}
 function ready(s,p,z,v,old,feedback,brief,forecast){
  const first=s.company.tech<0;
  const offer=p.contract;
- let out=title(offer?'Проверка заказа':'Проверь ответ')+contract(p,v)+verdict(p,old,v,feedback);
- if(v.defect)out+=note(esc(v.defect)+' · −1 балл','ai-warn')+
+ let out=(outcome(s,p,forecast)||title(offer?'Проверка заказа':'Проверь ответ'))+contract(p,v)+verdict(p,old,v,feedback);
+ if(v.defect)out+=note(esc(v.defect)+(v.score<T.preview(s,{...p,fixed:true},0).score?' · −1 балл':''),'ai-warn')+
    (z.company.tf?button('Исправить · +'+time(v.fixTime),'aiFix'):power(s,z));
  else if(forecast&&!old)out+=note('Оценка '+v.score+'/10',v.score<7?'ai-warn':'ai-good');
  if(brief)out+=brief;
@@ -223,6 +280,7 @@ function render(s,ui,z){
  if(editing&&c.tech<0)return first(s,p,z,v);
  const old=p.version&&c.archive.find(a=>a.line===p.line&&a.version===p.version-1);
  const feedback=old&&T.feedback(s,p);
+ if(!ui.aiCancel&&p.stage==='event')return eventScene(s,p,tf,v,feedback);
  const brief=s.room===1&&!s.legacy?DemoDay.brief(s,ui,p,v):'';
  const intro=p.contract?note(esc(p.contract.task)+' · '+esc(T.audiences[p.audience])):
    c.tech>=0?note(esc(T.types[p.type])+' для '+audienceGenitive[p.audience]+' · '+esc(T.topics[p.topic])):'';
@@ -244,11 +302,7 @@ function render(s,ui,z){
  }else{
    if(editing)right=draft(s,ui,p,z,v,old,feedback,brief,forecast);
    else if(p.stage==='training')right=progress(s,p,z,v);
-   else if(p.stage==='event'){
-     const e=T.event(s,z.company.tf);
-     right=title(esc(e.title))+note(esc(e.description))+
-       e.options.map((o,i)=>button(esc(o.text),'aiEvent',o.key,i?'':'prime')).join('');
-   }else right=ready(s,p,z,v,old,feedback,brief,forecast);
+   else right=ready(s,p,z,v,old,feedback,brief,forecast);
    if(c.tech>=0&&!(editing&&ui.aiManual))right+=button('Отменить проект','aiConfirm','','ai-link wb-cancel');
  }
  return wrap(left,right,c.tech<0?'wb-first':forecast?'wb-project wb-launch':'wb-project');

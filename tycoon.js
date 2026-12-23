@@ -124,7 +124,7 @@ function evaluate(c,p,question=p){
  const gap=p.points.map((v,i)=>target[i]-v),missing=gap.reduce((sum,n)=>sum+Math.max(0,n),0);
  const defect=p.fixed||tested?'':p.duplicates?'Дубли в данных':p.points[1]<2?'Теряет детали запроса':'';
  const ms=[4200,2300,1200,580,250][p.points[2]];
- const bonus=p.choice==='rush'?-1:p.choice==='polish'?1:0;
+ const bonus=p.choice==='rush'?-1:p.choice==='polish'||p.choice==='expert'?1:0;
  const score=Math.min(10,Math.max(1,10-2*missing-(defect?1:0)+bonus+(tested?1:0)));
  // Match the benchmark to this brief. Two points can be the requested
  // level in one market and fall short in another.
@@ -207,36 +207,60 @@ function reviewsFor(s,a,result){
 const shortJob=(c,p)=>c.count===1&&!p.contract&&p.total<=15;
 const cleanup=(c,p)=>(shortJob(c,p)?4:8)*scale(c,p);
 // The serial keeps a pending event stable through restore, rerolls and delays.
-function event(s,tf){
- const c=s.company,p=c.project;
+function eventInfo(c,p){
  const tested=role(c,p)===0,context=p.points[1]<2;
- const duration=units=>tf?Math.ceil(seconds(units,tf*c.share/100))+' с':'∞';
  switch(c.count%6){
    case 3:return {
-     title:'Блогер уже снял обзор',
-     description:tested?'Блогер оставил дубли. Тестировщик уберёт их бесплатно.':'Он даже не пробовал ИИ. За деньги переснимет, за мемы оставит дубли.',
+     title:'Блогер зовёт на стрим',
+     description:tested?'В чате один мем на сто сообщений. Тестировщик уберёт повторы.':'Блогер просит научить ИИ мему из чата. Там сто копий одной шутки.',
      options:[
-       {key:'sponsor',text:'Спонсорство · $120 · +50% спроса'},
-       {key:'viral',text:tested?'Мем без дублей · +15% спроса':'Пустить мем · +15% спроса, дубли'},
+       {key:'sponsor',text:'Заказать обзор',price:120},
+       {key:'viral',text:'Пустить мем'},
        {key:'skip',text:'Без рекламы'}
      ]};
    case 5:return {
-     title:'Демо уже сегодня?!',
-     description:'Маркетолог перепутал месяцы. За час до показа он всё ещё верит в нас.',
+     title:'Созвон уже сегодня?!',
+     description:'Обещали показать бота через неделю. Это было неделю назад.',
      options:[
-       {key:'polish',text:'Довести до ума · +'+duration(p.total*.3)+' · +1 до 10'},
-       {key:'rush',text:'Срезать углы · −'+duration(p.total*.4)+' · −1 балл'},
-       {key:'skip',text:'Работать по плану'}
+       {key:'polish',text:'Отшлифовать'},
+       {key:'rush',text:'Показать пораньше'},
+       {key:'skip',text:'Идти по плану'}
      ]};
    default:return {
-     title:'Дубли в данных',
-     description:context?'Есть дубли и пропуски контекста. Исправь оба или потеряешь балл.':'Бот выучил все ответы дважды. Дважды. Без очистки потеряем балл.',
+     title:'Бота заело!',
+     description:context?'В данных дубли и пропуски контекста.':'Бот выучил все ответы дважды. Дважды.',
      options:[
-       {key:'clean',text:(context?'Дубли и контекст · +':'Очистить · +')+duration(cleanup(c,p))},
-       {key:'buy',text:context?'Оба сразу · $45':'Купить чистые данные · $45'},
-       {key:'skip',text:context?'Оставить как есть':'Оставить дубли'}
+       {key:'clean',text:'Очистить самим'},
+       {key:'buy',text:'Отдать эксперту',price:45},
+       {key:'skip',text:'Оставить дубли'}
      ]};
  }
+}
+// The button key stays stable. Older paid choices were cleanup only and
+// must not earn an extra point when their saved score is reconstructed.
+function eventChoice(s,{key,price=0}){
+ const c=s.company,p=c.project;
+ let left=p.left;
+ if(key==='clean')left+=cleanup(c,p);
+ if(key==='rush')left*=.6;
+ if(key==='polish')left*=1.3;
+ const change={choice:key==='buy'?'expert':key,stage:'training',left,total:left,
+   fixed:p.fixed||key==='clean'||key==='buy',duplicates:key==='viral'||key==='skip'&&c.count%6===1};
+ return {change,price,reason:s.cash<price?'Нужно $'+price:''};
+}
+function event(s,tf){
+ const c=s.company,p=c.project;
+ if(p?.stage!=='event')return null;
+ const info=eventInfo(c,p);
+ info.options=info.options.map(option=>{
+   const {change,price,reason}=eventChoice(s,option);
+   const project={...p,...change};
+   const {eta,score,defect}=preview(s,project,tf);
+   const users=launchUsers(s,project,score,recent(c,p));
+   const ask=feedback(s,project);
+   return {...option,price,available:!reason,reason,eta,score,users,defect,met:ask?.met??null,bonus:ask?.bonus||0};
+ });
+ return info;
 }
 function work(c,p){
  if(p.contract)return p.contract.work*scale(c,p);
@@ -542,22 +566,15 @@ function act(s,key,arg,z){
      const redundant=c.count%6===1&&role(c,p)===0;
      p.stage=!p.contract&&!redundant&&c.count%2===1?'event':'training';
      break;
-   case 'aiEvent':
-     if(p?.stage!=='event'||!event(s,tf).options.some(o=>o.key===arg))return 'Выбери решение';
-     {
-       const price=arg==='buy'?45:arg==='sponsor'?120:0;
-       if(s.cash<price)return 'Нужно $'+price;
-       s.cash-=price;
-     }
-     p.choice=arg;
-     if(arg==='clean')p.left+=cleanup(c,p);
-     if(arg==='clean'||arg==='buy')p.fixed=true;
-     if(arg==='rush')p.left*=.6;
-     if(arg==='polish')p.left*=1.3;
-     p.total=p.left;
-     p.duplicates=arg==='viral'||arg==='skip'&&c.count%6===1;
-     p.stage='training';
+   case 'aiEvent':{
+     const option=p?.stage==='event'&&eventInfo(c,p).options.find(o=>o.key===arg);
+     if(!option)return 'Выбери решение';
+     const {change,price,reason}=eventChoice(s,option);
+     if(reason)return reason;
+     s.cash-=price;
+     Object.assign(p,change);
      break;
+   }
    case 'aiFix':
      if(p?.stage!=='ready'||!evaluate(c,p).defect)return 'Проверка недоступна';
      if(!tf)return 'Включи ПК';
@@ -590,7 +607,7 @@ function readProject(raw){
  return {type:raw.type,topic:raw.topic,audience:raw.audience,contract,name:clean(raw.name)||example(raw)[0],
    ...(!contract&&raw.rolePolicy===36?{rolePolicy:36}:{}),
    icon:int(raw.icon,3)?raw.icon:0,line:raw.line,version:raw.version,points:raw.points.slice(),
-   choice:['skip','clean','buy','viral','sponsor','rush','polish'].includes(raw.choice)?raw.choice:null,
+   choice:['skip','clean','buy','expert','viral','sponsor','rush','polish'].includes(raw.choice)?raw.choice:null,
    helper:int(raw.helper)&&raw.helper||null,styleChosen:!!raw.styleChosen,stage,left,total,fixed:!!raw.fixed,duplicates:!!raw.duplicates,due:limit(raw.due,contract?.limit||0)};
 }
 function restore(s,raw){

@@ -519,10 +519,12 @@ function render(s,ui,z){
  const first=!s.legacy&&c.tech<0;
  const jobs=unlocked(c)||p?.contract||s.legacy&&s.gen>=0;
  const atHome=!focus&&!first&&ui.tab===1;
- // Don't round the balance up to the PC price before buying is possible.
+ // Never show a rounded-up price while its purchase is still unavailable.
  const nearPrice=atHome&&!p&&s.rigs.length===1&&z.company.streams.length>1&&!s.cart.length&&!s.orders.length&&
    !Number.isInteger(s.cash)&&Math.ceil(s.cash)===secondPCPrice(s);
- const balance=nearPrice?'$'+fmt(Math.floor(s.cash*100)/100,2):money(s.cash);
+ const nearEvent=p?.stage==='event'&&Number(s.cash.toFixed(1))>s.cash&&
+   T.event(s,z.company.tf).options.some(o=>!o.available&&o.price-s.cash<1);
+ const balance=nearPrice||nearEvent?'$'+fmt(Math.floor(s.cash*100)/100,2):money(s.cash);
  const body=ui.tab===6&&s.room===1&&!s.legacy?DemoDay.render(s,ui,z):
   ui.tab===4&&canDeal(s)?deal(s,ui,z):ui.tab===5&&s.room===1&&own(c).some(a=>a.sold)?welcome(s):
   focus?report(s,ui,z,focus):ui.tab===2&&jobs?mail(s,z):ui.tab===3?archive(s,ui,z):
