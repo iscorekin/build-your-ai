@@ -567,9 +567,7 @@ function tryConnect(s) {
   return count;
 }
 function unlockHardware(s) {
-  if(s.company?.tech!==0)return;
-  const ready=s.rigs.filter(r=>r.on&&!s.tripped[r.line]&&r.wires.every(Boolean));
-  if(ready.length>=2)s.company.tech=1;
+  if(s.company?.tech===0&&Tycoon.connected(s)>=2)s.company.tech=1;
 }
 function powerCheck(s,r) {
   if(stats(s).loads[r.line]>s.lines[r.line]) s.tripped[r.line]=true;
@@ -595,6 +593,14 @@ function receive(s,{id,withCables}) {
   }
   arrangeBench(s);
 }
+// A classic campaign can take the entire budget while a draft is open.
+// Preview the same automatic split as Start without committing it.
+const splitLegacy=(s,action)=>s.legacyShare===2&&['aiNew','aiUpdate','aiSign','aiStart'].includes(action);
+const projectStats=(s,split,z)=>split?stats({...s,legacyShare:1}):z||stats(s);
+function projectTF(s,z){
+  const split=s.company?.project?.stage==='draft'&&splitLegacy(s,'aiStart');
+  return projectStats(s,split,z).company?.tf||0;
+}
 function act(s,action,arg) {
   if(action==='demoShow'){
     const result=demoTry(s,arg?.index,arg?.id);
@@ -611,8 +617,8 @@ function act(s,action,arg) {
   if(s.company&&typeof action==='string'&&action.startsWith('ai')){
     // Starting a project from a migrated save must not stall it when all
     // capacity was assigned to the classic model. Don't mutate on failure.
-    const split=s.legacyShare===2&&['aiNew','aiUpdate','aiSign','aiStart'].includes(action);
-    const z=stats(split?{...s,legacyShare:1}:s);
+    const split=splitLegacy(s,action);
+    const z=projectStats(s,split);
     const error=Tycoon.act(s,action,arg,z);
     if(!error&&split)s.legacyShare=1;
     return error;
@@ -950,7 +956,7 @@ function restore(raw,asCompany=raw?.version===3) {
 }
 const restoreCompany=raw=>restore(raw,true);
 const api={parts,slots,first,cables,hasCable,missingCable,locked,rooms,models,phases,services,jobs,factors,awayLimit,awayFactor,career,
-  newGame,startCompany,restore,restoreCompany,technology,loftDeal,demoDay,demoTry,act,reason,spec,stats,tick,grade,sellPrice,deliverySeconds,capacity,canReconnect,cartSummary,pcRecipe};
+  newGame,startCompany,restore,restoreCompany,technology,loftDeal,demoDay,demoTry,act,reason,spec,stats,projectTF,tick,grade,sellPrice,deliverySeconds,capacity,canReconnect,cartSummary,pcRecipe};
 if(typeof window!=='undefined') window.Rules=api;
 if(typeof module!=='undefined') module.exports=api;
 })();

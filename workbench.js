@@ -2,7 +2,7 @@
 'use strict';
 const T=Tycoon,{time,money,fmt}=SiliconGuide;
 const {button,primary,note,actions,split,title,version,latency,face,esc,choice,allocation,
-  contract,power,roster,teammate,trend}=TycoonUI;
+  contract,power,roster,teammate,trend,shares,shareButtons,powerNote,duration}=TycoonUI;
 const firstStyles=[[3,2,1],[2,2,2]];
 const recipes=[[3,2,1],[2,3,1],[2,1,3],[2,2,2]];
 const audienceGenitive=['студентов','разработчиков','компаний'];
@@ -69,7 +69,7 @@ function concept(s,p,v){
    primary(blocked?'Готово':'Попробовать на вопросе','aiProject'),'wb-concept');
 }
 function train(s,z,v){
- return z.company.tf?primary('Обучить'+(s.company.project.version?' '+version(s.company.project):'')+' · '+time(v.eta),'aiStart'):power(s,z);
+ return Rules.projectTF(s,z)?primary('Обучить'+(s.company.project.version?' '+version(s.company.project):'')+' · '+time(v.eta),'aiStart'):power(s,z);
 }
 function first(s,p,z,v){
  const selected=picked(p);
@@ -86,16 +86,33 @@ function first(s,p,z,v){
 }
 function progress(s,p,z,v){
  const a=z.company;
- const ready=Number.isFinite(a.eta);
  const track='<div class="ai-bar"><i style="display:block;width:'+100*(1-p.left/p.total)+'%"></i></div>';
- const label='Обучаем ИИ';
- let out=title(label)+track+(ready?note('До проверки · '+time(a.eta)):power(s,z));
- if(s.company.tech<0)return out+note('Когда бот научится, ты проверишь его ответ и решишь, пора ли выпускать.');
- const income=a.serving?'Ответы приносят '+money(a.income)+'/с':a.streams.some(q=>q.assisting)?'Помощник вернётся после обучения.':
-   a.streams.length?'Пользователи ждут в очереди.':'Нет активных сервисов.';
- return out+contract(p,v)+note('Больше мощности на обучение — быстрее выпуск, меньше ресурсов на платные ответы.')+
-   actions(...[25,50,75,100].map(n=>button(n+'%','aiShare',n,n===s.company.share?'ai-on':'')))+
-   note(income);
+ if(s.company.tech<0)return title('Обучаем ИИ')+track+(Number.isFinite(a.eta)?note('До проверки · '+time(a.eta)):power(s,z))+
+   note('Когда бот научится, ты проверишь его ответ и решишь, пора ли выпускать.');
+ const tf=Rules.projectTF(s,z);
+ const plans=shares.map(n=>T.plan(s,tf,n));
+ const q=plans.find(k=>k.share===s.company.share);
+ const status=q.trainingTF?title('До проверки · '+duration(q))+track:power(s,z);
+ const offer=p.contract;
+ let deadline='';
+ if(offer){
+   const score='Оценка '+v.score+'/10 · нужно '+offer.min;
+   const warning=q.late||v.score<offer.min;
+   const timing=q.due===null?'без срока':!q.due?'Срок истёк':q.late?'Не успеем · осталось '+time(q.due):
+     'На сдачу останется '+fmt(Math.max(.1,q.margin))+' с';
+   deadline=note(score+' · '+timing,'ai-deadline'+(warning?' ai-late':''));
+ }
+ return '<div class="wb-power">'+status+deadline+title('Мощность на обучение')+shareButtons(s,plans)+
+   note(powerNote(q,plans),'ai-power-note')+'</div>';
+}
+// A short route before fast training finishes, without silently changing the budget.
+function loftChoice(s,p,tf,team){
+ if(s.legacy||s.room||s.company.tech>=2||s.rigs.length<2||p.contract?.limit)return team;
+ const q=T.plan(s,tf);
+ const option=q.loft==='helper'?button('Для переезда · без помощника','aiHelper',0,'wb-loft'):
+   q.loft==='share'&&T.plan(s,tf,75).unlocks?button('Для переезда · 25% на ответы','aiShare',75,'wb-loft'):
+   q.unlocks?note('Ответы откроют переезд','ai-power-note'):'';
+ return option?'<div class="wb-loft-row">'+team+option+'</div>':team;
 }
 function verdict(p,old,v,feedback){
  if(!old)return '';
@@ -178,7 +195,8 @@ function draft(s,ui,p,z,v,old,feedback,brief,forecast){
   '<div class="wb-update">'+finetune+train(s,z,v)+'</div>':finetune+train(s,z,v));
 }
 function render(s,ui,z){
- const c=s.company,p=c.project,editing=p.stage==='draft',v=T.preview(s,p,z.company.tf);
+ const c=s.company,p=c.project,editing=p.stage==='draft';
+ const tf=editing?Rules.projectTF(s,z):z.company.tf,v=T.preview(s,p,tf);
  if(editing&&ui.aiTeam)return roster(s,p,z);
  if(editing&&ui.aiConcept&&!p.contract)return concept(s,p,v);
  if(editing&&c.tech<0)return first(s,p,z,v);
@@ -188,13 +206,13 @@ function render(s,ui,z){
  const intro=p.contract?note(esc(p.contract.task)+' · '+esc(T.audiences[p.audience])):
    c.tech>=0?note(esc(T.types[p.type])+' для '+audienceGenitive[p.audience]+' · '+esc(T.topics[p.topic])):'';
  const speedWarning=editing&&!p.contract&&p.points[2]===4;
- const tf=z.company.tf;
  const forecast=c.tech>=0&&!p.contract&&(editing||p.stage==='ready')&&!ui.aiCancel?T.forecast(s,p,tf):null;
  const screen=forecast?trial(p,ui,old,forecast,editing)+projection(s,p,forecast,tf,ui.aiDetails):
    badge(s,p,editing&&!p.contract&&!ui.aiCancel)+(old?'':intro)+dialog(p,v,false,c.tech<0&&p.stage==='training')+
     (editing&&v.insight?note(esc(v.insight),'ai-market'):'');
+ const team=ui.aiCancel?'':teammate(s,p,z);
  const left=screen+(speedWarning?note('На полной скорости спрос падает на треть.','wb-hint'):'')+
-    (ui.aiCancel?'':teammate(s,p,z));
+    (editing&&!ui.aiCancel?loftChoice(s,p,tf,team):team);
  let right;
  if(ui.aiCancel&&c.tech>=0){
    const target=c.archive.find(a=>a.id===ui.aiSwitch);

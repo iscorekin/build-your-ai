@@ -186,3 +186,24 @@
  .wb-launch .ai-control:has(.wb-pressure){padding-block:5px;gap:4px}
  .wb-launch .wb-pressure{line-height:1.08}
 }
+.wb-power{display:flex;flex-direction:column;gap:var(--gap)}
+.wb-power .ai-bar+.ai-title,.wb-power .ai-deadline+.ai-title{font-size:1.05em;margin-top:.3em}
+.wb-power .ai-shares button{display:grid;gap:.35em;justify-items:center;font-variant-numeric:tabular-nums}
+.wb-power .ai-eta{font-weight:550;font-size:.96em}
+.wb-power .ai-rate{color:#045642}
+.wb-power .ai-power-note{font-size:1em;font-weight:600;color:#1f5162}
+.wb-loft-row{display:flex;gap:.4em;align-items:stretch}
+.wb-loft-row>*{flex:1;min-width:0}
+.wb-loft-row .ai-power-note{display:grid;align-content:center;text-align:center;color:var(--sea);font-weight:650}
+.wb-loft-row .ai-team small,.wb-loft-row .ai-team svg{display:none}
+#panel.company .wb-loft-row .ai-helper b{display:block;white-space:normal}
+.wb-loft-row .ai-team bdi{display:inline-block;vertical-align:bottom;max-width:6em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#panel.company .wb-loft-row .wb-loft{background:#ffdf88;color:#192a32}
+@media(max-height:425px),(max-width:650px){
+ .wb-power{gap:8px}
+ .wb-power .ai-shares{gap:5px}
+ .wb-power .ai-shares button{gap:.24em}
+ .wb-power .ai-rate{font-size:.92em;letter-spacing:-.02em}
+ .wb-power .ai-power-note{font-size:.94em}
+ #panel.company .wb-loft-row button{padding:.22em .28em;font-size:.94em}
+}

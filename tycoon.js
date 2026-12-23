@@ -287,6 +287,8 @@ function compare(s,p,tf){
  const after=stats(snapshot,tf).streams[index];
  return {demand:before.demand,before,after};
 }
+const connected=s=>s.rigs.filter(r=>r.on&&r.wires.every(Boolean)&&!s.tripped[r.line]).length;
+const concurrent=(z,pcs)=>z.trainingTF>0&&z.serving>0&&pcs>=2;
 function tick(s,z,dt,offline=false){
  const c=s.company,p=c.project;
  if(!offline&&p?.stage!=='event'){
@@ -303,7 +305,7 @@ function tick(s,z,dt,offline=false){
    }
  }
  if(z.trainingTF){
-   if(!offline&&z.serving&&s.rigs.filter(r=>r.on&&r.wires.every(Boolean)&&!s.tripped[r.line]).length>=2)c.tech=Math.max(2,c.tech);
+   if(!offline&&c.tech<2&&concurrent(z,connected(s)))c.tech=2;
    p.left=Math.max(0,p.left-z.trainingTF*dt);
    if(p.left<1e-7){p.left=0;p.stage='ready'}
  }
@@ -350,9 +352,38 @@ function forecast(s,p,tf){
  const crowded=others.some(a=>a.topic===p.topic&&a.audience===p.audience);
  return {before,after,bonus:feedback(s,p)?.bonus||0,crowded,limited:after.companyLimited};
 }
+// A draft has not encountered its event yet. A running job already includes
+// the selected helper, any event cost, fixes and work completed since launch.
+function allocation(c,p,tf,share){
+ const project=p.stage==='draft'?{...p,stage:'training',left:work(c,p)}:p;
+ return stats({company:{...c,share,project}},tf);
+}
+function plan(s,tf,share=s.company?.share,helperId=s.company?.project?.helper){
+ const c=s.company,p=c?.project;
+ if(!p||!['draft','training'].includes(p.stage)||!shares.includes(share))return null;
+ const id=helperId||null,project={...p,helper:id};
+ if(p.stage==='training'&&id!==p.helper)return null;
+ if(p.stage==='draft'&&id){
+   const a=assigned(c,project);
+   if(c.count<2||!a?.active||conflict(a,p))return null;
+ }
+ if(c.tech<0)share=100;
+ const z=allocation(c,project,tf,share),pcs=connected(s);
+ const {eta,income,serving,trainingTF,streams}=z;
+ const demand=streams.reduce((n,q)=>n+q.demand,0);
+ const served=streams.reduce((n,q)=>n+q.served,0);
+ const due=p.contract?.limit?p.due:null;
+ const margin=due===null?null:due-eta;
+ const onlyHelper=streams.length===1&&streams[0].assisting;
+ const loft=s.legacy||s.room!==0||c.tech<0?'off':c.tech>=2?'done':
+   concurrent(z,pcs)?'ready':!trainingTF?'power':pcs<2?'pc':!demand?'empty':
+   onlyHelper?'helper':'share';
+ return {share,helperId:id,onlyHelper,eta,income,served,demand,serving,trainingTF,connected:pcs,
+   loft,unlocks:loft==='ready',due,margin,late:margin!==null&&margin<=0};
+}
 // Compare the same allocation, queues and market at the instant training
 // begins. Later events and changes in power cannot be inferred from a save.
-function team(s,p,tf,helperId=p.helper){
+function team(s,p,tf,helperId=p.helper,share=s.company.share){
  const c=s.company,archived=!!p.id,drafting=!archived&&p.stage==='draft';
  const candidate=assigned(c,drafting?{helper:helperId}:p);
  const selected=candidate&&(!drafting||c.count>=2&&candidate.active&&!conflict(candidate,p))?details(candidate):null;
@@ -360,7 +391,7 @@ function team(s,p,tf,helperId=p.helper){
  function outcome(id){
    const project={...p,helper:id};
    const {score,defect}=evaluate(c,project);
-   const z=drafting?stats({company:{...c,project:{...project,stage:'training',left:work(c,project)}}},tf):null;
+   const z=drafting?allocation(c,project,tf,share):null;
    return {income:z?.income??null,eta:z?.eta??null,score,defect,users:launchUsers(s,project,score,prev)};
  }
  const before=outcome(null),after=selected?outcome(selected.id):{...before};
@@ -571,7 +602,7 @@ function restore(s,raw){
  }
  return c;
 }
-const api={...D,rates,create,restore,demoBlock,request,feedback,helper,helpers,profession,team,compare,forecast,preview,quote,market,event,stats,tick,act};
+const api={...D,rates,create,restore,demoBlock,request,feedback,helper,helpers,profession,team,compare,forecast,connected,plan,preview,quote,market,event,stats,tick,act};
 if(typeof window!=='undefined')window.Tycoon=api;
 if(typeof module!=='undefined')module.exports=api;
 })();

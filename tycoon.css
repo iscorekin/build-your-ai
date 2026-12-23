@@ -355,3 +355,29 @@
  #panel.company .ai-launch .ai-update-name bdi{display:block;max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 }
 @media(max-width:495px){.ai-home .ai-pair{grid-template-columns:auto}}
+/* Use the same four budgets before and during training. */
+.ai-shares{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.48em}
+.ai-team-head{display:block}
+.ai-team-tune{display:flex;align-items:center;gap:.65em}
+.ai-team-tune .ai-shares{flex:0 1 17em}
+.ai-team-tune>button{margin-left:auto}
+.ai-team-tune .ai-deadline{font-size:.95em;color:#ffe178}
+.ai-team-head .ai-note{max-width:none}
+.ai-team-pay .ai-eta{font-size:.94em}
+.ai-late,#panel.company .ai-late .ai-eta{font-weight:700;color:#ac2414}
+#panel.company .ai-shares button{padding:.36em .15em}
+.ai-candidate .ai-power-note{font-weight:600;color:#275972}
+@media(max-width:670px),(max-height:370px){
+ .ai-team-tune{gap:.45em}
+ .ai-team-tune .ai-shares{flex-basis:15em}
+ .ai-team-tune .ai-deadline{font-size:.9em}
+ #panel.company .ai-team-head button{min-height:31px}
+ .ai-candidate .ai-role-source{letter-spacing:-.018em}
+ .ai-team-head .ai-note{margin-top:.46em}
+}
+@media(min-width:496px) and (max-width:670px){
+ .ai-candidate{grid-template-columns:2.35em minmax(0,1fr) 9.5em 6.7em;padding-block:3px}
+ .ai-candidate svg{width:2.3em;height:2.3em}
+ .ai-team-pay b{font-size:.9em;letter-spacing:-.02em}
+}
+@media(max-width:495px){.ai-team-tune{flex-wrap:wrap}}

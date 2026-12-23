@@ -76,28 +76,60 @@ function roleSource(a,role){
    T.skills[i]+' '+top+'/4';
  return '<span class="ai-role-source">'+esc(why)+' → '+esc(role.role)+'</span>';
 }
+const shares=[25,50,75,100];
+const duration=q=>Number.isFinite(q.eta)?fmt(Math.max(.1,q.eta))+' с':'—';
+function shareButtons(s,plans){
+ return '<div class="ai-shares">'+shares.map((n,i)=>{
+   const q=plans?.[i];
+   const detail=q?'<span class="ai-eta">'+duration(q)+'</span><span class="ai-rate">'+earnings(q)+'</span>':'';
+   return button(n+'%'+detail,'aiShare',n,(s.company.share===n?'ai-on ':'')+(q?.late?'ai-late':''));
+ }).join('')+'</div>';
+}
+function powerNote(q,plans){
+ if(!q.trainingTF)return q.connected?'Нет свободной мощности':'Включи ПК для обучения';
+ if(q.due!==null){
+   const fastest=plans?.find(k=>!k.late);
+   if(q.due&&plans&&!fastest)return 'Даже 100% не хватит до срока';
+   if(fastest?.share===100)return 'Только на 100% успеем до срока';
+   if(fastest&&q.late)return 'До срока нужно хотя бы '+fastest.share+'% на обучение';
+   if(q.share===100&&q.demand)return 'Всё на заказ. Клиенты ждут';
+ }
+ if(!q.demand)return 'Нет активных сервисов';
+ if(q.loft==='helper')return 'Для переезда в следующий раз обучай без помощника';
+ if(q.onlyHelper)return 'Единственный ИИ помогает. Клиенты ждут';
+ if(q.loft==='share')return 'Для переезда выбери 75% — остальное на ответы';
+ if(q.loft==='ready')return 'Ответы на двух ПК откроют переезд в лофт';
+ if(q.share===100)return 'Всё на обучение. Выбери 50% для ответов';
+ if(q.loft==='done'&&plans)return 'Переезд открыт · на ответы '+(100-q.share)+'%';
+ return 'На ответы '+(100-q.share)+'% · '+fmt(q.served)+' отв/с';
+}
 function roster(s,p,z){
- const tf=z.company.tf,list=T.helpers(s,tf);
- const base=T.team(s,p,tf,null).before;
- const heading=!p.contract?'Кого позвать из своих ИИ?':p.contract.limit&&!p.due?'Срок истёк':
-   'Нужно '+p.contract.min+'/10'+(p.contract.limit?' · осталось '+time(p.due):' · без срока');
+ const tf=Rules.projectTF(s,z),list=T.helpers(s,tf);
+ const plan=id=>T.plan(s,tf,s.company.share,id);
+ const base=plan(0);
+ const deadline=p.contract?'<b class="ai-deadline">'+(p.contract.limit&&!p.due?'Срок истёк':
+   'Нужно '+p.contract.min+'/10'+(p.contract.limit?' · осталось '+time(p.due):' · без срока'))+'</b>':'';
+ const pay=q=>{
+   if(!q)return '—';
+   const change=money(q.income)===money(base.income)?'':money(base.income)+' → ';
+   const eta=duration(q)+(q.late?' · поздно':'');
+   return '<b>'+change+earnings(q)+'</b>'+note(eta,'ai-eta'+(q.late?' ai-late':''));
+ };
  return '<div class="ai-roster">'+
-  '<div class="ai-team-head"><div>'+title(heading)+
-    note('Оценка не влияет на бонус роли. Сервис на паузе, клиенты ждут. Справа — доход компании на старте обучения.')+'</div>'+
+  '<div class="ai-team-head"><div class="ai-team-tune">'+title('На обучение')+shareButtons(s)+deadline+
     button('Назад','aiProject')+'</div>'+
+    note('Оценка не влияет на бонус роли. Клиенты помощника ждут. Справа — доход компании на старте обучения.')+'</div>'+
   '<div class="ai-candidate">'+icon('terminal')+'<div><b>Без помощника</b>'+
-    note('Все сервисы работают')+'</div><div class="ai-team-pay"><b>'+earnings(base)+'</b>'+note('Обучение · '+(Number.isFinite(base.eta)?fmt(base.eta)+' с':'—'))+'</div>'+
+    note(powerNote(base),'ai-power-note')+'</div><div class="ai-team-pay">'+pay(base)+'</div>'+
     button(p.helper?'Снять':'Оставить','aiHelper',0,p.helper?'':'ai-on')+'</div>'+
   list.map(h=>{
    const selected=h.id===p.helper;
-   const team=T.team(s,p,tf,h.id),allowed=!!team.helper;
-   const {before:a,after:b}=team;
-   const pay=allowed?'<b>'+earnings(a)+' → '+earnings(b)+'</b>':'—';
-   const pick=button(selected?'В команде':'Выбрать','aiHelper',h.id,selected?'ai-on':'','',!allowed);
+   const team=T.team(s,p,tf,h.id),q=plan(h.id);
+   const pick=button(selected?'В команде':'Выбрать','aiHelper',h.id,selected?'ai-on':'','',!q);
    const release=s.company.archive.find(a=>a.id===h.id);
    return '<div class="ai-candidate">'+face(h.icon)+'<div><b><bdi>'+esc(h.name)+'</bdi> '+version(h)+'</b> · '+roleSource(release,h)+
-    note(allowed?teamEffect(team):esc(h.warning),allowed?'ai-good':'ai-warn')+'</div>'+
-    '<div class="ai-team-pay">'+pay+'</div>'+pick+'</div>';
+    note(q?(h.index===2?'−35% работы':teamEffect(team)):esc(h.warning),q?'ai-good':'ai-warn')+'</div>'+
+    '<div class="ai-team-pay">'+pay(q)+'</div>'+pick+'</div>';
   }).join('')+(list.length?'':note('Выпусти свой ИИ, чтобы взять его в команду.'))+'</div>';
 }
 // One sample per role is enough to preview the effect. The player picks a
@@ -121,8 +153,9 @@ function invitation(s,p,tf){
 }
 function teammate(s,p,z){
  const draft=p.stage==='draft';
- if(!p.helper)return draft&&s.company.count>=2?invitation(s,p,z.company.tf):'';
- const team=T.team(s,p,z.company.tf),h=team.helper;
+ const tf=draft?Rules.projectTF(s,z):z.company.tf;
+ if(!p.helper)return draft&&s.company.count>=2?invitation(s,p,tf):'';
+ const team=T.team(s,p,tf),h=team.helper;
  if(!h)return '';
  const who='<bdi>'+esc(h.name)+'</bdi> '+version(h);
  if(draft)return button(face(h.icon)+'<span><b>Помогает '+who+'</b><small>'+teamEffect(team)+'</small></span>','aiTeam','','ai-team ai-helper');
@@ -484,5 +517,5 @@ function render(s,ui,z){
   (first?'<span class="ai-spacer"></span>':'<small>'+balance+'</small>'+button(icon('shop'),'shop','','ai-store','Магазин'))+
   button(icon('close'),'close','','close',s.room?'В зал':'В гараж')+'</header><article>'+body+'</article>';
 }
-window.TycoonUI={render,boostPC,action,open,button,primary,note,actions,split,title,version,latency,term,face,product,trend,esc,choice,allocation,contract,power,roster,teammate};
+window.TycoonUI={render,boostPC,action,open,button,primary,note,actions,split,title,version,latency,term,face,product,trend,esc,choice,allocation,contract,power,roster,teammate,shares,shareButtons,powerNote,duration};
 })();
