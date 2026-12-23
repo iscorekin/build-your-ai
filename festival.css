@@ -1,0 +1,90 @@
+/* Festival scoreboard. Always keep the rival and the next move in sight. */
+#monitor.pc-max #panel.company article>.fest-board{display:grid;min-height:100%;grid-template-columns:minmax(0,1fr)}
+.fest-board .ai-pair{grid-template-columns:minmax(0,42fr) minmax(0,58fr)}
+.fest-board .ai-monitor{
+ background:radial-gradient(circle at 88% 0,#984a8a66,transparent 44%),linear-gradient(145deg,#182e56,#231735 92%);
+ gap:.75em;justify-content:center
+}
+.fest-top,.fest-quote,.fest-pay,.fest-wave,.fest-prediction,.fest-count,.fest-roster>div,#panel.company .fest-bot,#panel.company .fest-lot{
+ display:flex;align-items:center;justify-content:space-between;gap:.42em
+}
+.fest-top>b:first-child{font-size:1.22em}
+.fest-top>strong,.fest-clock{color:#ffe297;font-weight:770;white-space:nowrap}
+.fest-clock{color:#9f3300}
+.fest-board .ai-monitor>.ai-note{color:#d8ddff}
+.fest-board .ai-monitor>.fest-share{font-weight:750;color:#8dfbdd}
+.fest-quote{background:#4d2245;border:1px solid #935b79;color:#fff0ef;border-radius:.85em;padding:.64em;font-size:.98em;line-height:1.2}
+.fest-quote b{color:#ffb699}
+.fest-quote span{flex:1;min-width:0}
+.fest-blitz{width:3.2em;flex:none;filter:drop-shadow(0 .15em #230f2e)}
+#panel.company .fest-bot,#panel.company .fest-lot{
+ text-align:left;padding:.6em .75em;color:#f4f2ff;background:#171c36;border-color:#646787;box-shadow:0 3px #10132b
+}
+#panel.company .fest-lot.ai-on{background:#3a3654;border-color:#ffce58;color:#ffe697}
+.fest-lot strong{font-size:.94em;white-space:nowrap}
+.fest-won strong{color:#5df9d0}
+.fest-lost strong{color:#ffad9d}
+#panel.company .fest-bot{color:#0f3f47;background:#d6faed;border-color:#247869;box-shadow:0 3px #19534e}
+.fest-lot span,.fest-bot span{min-width:0;flex:1}
+.fest-lot small,.fest-bot b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fest-bot strong{font-size:.92em}
+#panel.company .fest-price{display:flex;flex-direction:column;gap:.13em;align-items:center}
+.fest-board .fest-price small{font-weight:620;white-space:nowrap;font-size:.9em}
+.fest-price:disabled,.fest-bot:disabled{opacity:.67}
+.fest-prediction,.fest-pay,.fest-wave{font-size:.99em;font-weight:620}
+.fest-prediction b{font-size:1.18em}
+#panel.company .fest-risk{background:#ffe1d1;color:#672503;border-color:#b45b3f;box-shadow:0 3px #71301e}
+.fest-award,.fest-win{display:grid;gap:1em}
+.fest-board .fest-award .ai-title,.fest-board .fest-win .ai-title{color:#115d58;font-size:1.68em}
+.fest-prize{color:#056755;letter-spacing:-.04em;font-size:2em}
+.fest-roster{overflow:auto;max-height:min(46vh,340px);display:grid;gap:.54em;padding:.18em .12em .3em}
+.fest-roster .fest-bot{flex:1;min-width:0}
+#panel.company .fest-kit{background:#372d53;color:#e9e1ff;border-color:#9489bd;box-shadow:0 2px #0c0c22;flex-direction:column}
+#panel.company .fest-kit small{color:#92f3dd}
+.fest-count>div{font-weight:630;text-align:left;color:#71ffde}
+.fest-count>div+div{text-align:right;color:#ffa38d}
+.fest-count b{display:block;letter-spacing:-.04em;font-size:1.52em;font-weight:850}
+.fest-bar{position:relative;background:#ff8c7d;height:1.2em;box-shadow:0 0 0 3px #120d27;border-radius:8px;overflow:hidden}
+.fest-bar i{display:block;height:100%;background:repeating-linear-gradient(-60deg,#4af5cb 0 8px,#30dcb1 8px 16px);transition:width .14s linear}
+.fest-bar::after{content:"";position:absolute;top:0;height:100%;background:#190f2a;width:3px;left:50%}
+.fest-wave{color:#402556;background:#eee4fe;border-radius:.56em;padding:.46em .62em}
+.fest-pay span{color:#45525d}
+.fest-pay b{color:#0c6254}
+.fest-board .fest-answer{color:#124b4b}
+@media(max-height:440px),(max-width:780px){
+ .fest-board .ai-monitor,.fest-board .ai-control,.fest-award,.fest-win{gap:7px;padding:10px}
+ .fest-award,.fest-win{padding:0}
+ .fest-quote{padding:.42em;line-height:1.14;font-size:.92em}
+ .fest-blitz{width:2.45em}
+ #panel.company .fest-bot,#panel.company .fest-lot,#panel.company .fest-kit{padding:5px 8px}
+ .fest-board .ai-title,.fest-top>b:first-child{font-size:1.1em}
+ .fest-board .fest-pay{font-size:.9em}
+ .fest-roster{max-height:175px}
+}
+@media(max-height:355px),(max-width:655px){
+ .fest-board .ai-monitor,.fest-board .ai-control{padding:6px 8px;gap:5px}
+ .fest-top>b:first-child{font-size:1.02em}
+ #panel.company .fest-bot,#panel.company .fest-lot,#panel.company .fest-kit,#panel.company .fest-price{padding:3px 5px;min-height:35px}
+ #panel.company .fest-price{gap:0}
+ .fest-quote{padding:.35em;font-size:.88em}
+ .fest-top,.fest-lot strong,.fest-wave,.fest-prediction{font-size:.94em}
+ .fest-wave{padding:.18em .35em}
+ .fest-board .ai-note{font-size:.9em}
+ .fest-board .fest-pay{font-size:.89em}
+ .fest-board .ai-monitor>.ai-note{font-size:.87em}
+ .fest-board .fest-award .ai-title,.fest-board .fest-win .ai-title{font-size:1.24em}
+ .fest-prize{font-size:1.4em}
+ .fest-count b{font-size:1.36em}
+ .fest-roster{max-height:145px;gap:5px}
+}
+@media(prefers-reduced-motion:reduce){.fest-bar i{transition:none}}
+
+.fest-board .ai-control .fest-top>.ai-title{color:#182c45}
+.fest-award .ai-buttons .ai-link{flex:0 1 auto}
+.fest-board .fest-tip{font-weight:700;color:#105750}
+@media(max-width:655px),(max-height:355px){
+ #panel.company .ai-home:has([data-do="aiContest"]) .ai-monitor{padding-block:5px}
+ .fest-top>.fest-clock{color:#a33100}
+ .fest-board .fest-award>.ai-buttons .ai-link{flex:0 1 auto}
+}
+

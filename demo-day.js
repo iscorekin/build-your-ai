@@ -205,6 +205,7 @@ function path(s,d,ui,tf){
 }
 function goal(s,z,update,home,p){
  const d=T.clients(s,z.company.tf),beat=d.level===3;
+ if(beat&&FestivalUI.available(s))return FestivalUI.goal(s,z,update,home);
  const working=d.slots.filter(a=>a.tier===d.level&&a.product&&Number.isFinite(a.eta)&&a.eta>0);
  const info=beat?'Мировой запуск · 3 из 3':d.level===2&&s.room===1?'Мировой запуск · нужна серверная':
    titleFor(d,d.level)+' · '+(working.length?'ближайшая цель через '+time(Math.min(...working.map(a=>a.eta))):target(d));
@@ -378,7 +379,7 @@ function victory(d){
   (star?'<div class="demo-speech">'+face(star.product.icon)+'<div>'+note('Лидер по доходу сейчас')+
    '<b>'+badge(star.product)+'</b> · '+rate(star.income)+'</div></div>':'')+
   note('Вся компания · '+rate(d.companyIncome),'ai-good')+
-  primary('Попробовать другой состав','aiFinal',0)+'</div>';
+  actions(button('Сменить ИИ','aiFinal',0),primary('Битва за фестиваль','aiContest'))+'</div>';
 }
 function render(s,ui,z){
  const tf=z.company.tf,d=T.clients(s,tf),i=ui.aiAccount,t=ui.aiTerritory;

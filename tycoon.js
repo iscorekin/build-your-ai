@@ -486,6 +486,176 @@ function restoreClients(s,c,raw){
  }
  c.clients=book;
 }
+// Festival tenders freeze the original release and sponsor package at bid
+// time. The live event, in contrast, pays only for real on-air viewers.
+const packages=['Скидка','Обычный','Премиум'];
+const fees=[4e6,10e6,18e6],advance=180e6,prize=100e6,continuity=20e6;
+const power=(score,points,price)=>score+2*points+[3,0,-2][price];
+const rivals=[
+ [[9,3,1],[9,3,2],[7,4,0]],
+ [[9,3,0],[9,3,1],[9,3,2]],
+ [[9,3,2],[9,3,0],[9,3,1]]
+];
+const phaseTime=6,peakTime=phaseTime*3;
+const peaks=['Билеты','Гид','Прямой эфир'].map((name,index)=>{
+ const speed=[12,8,10][index],rate=[.8,1.25,1][index];
+ const phases=[[20000,56000,16000],[30000,80000,22000],[36000,90000,24000]][index]
+   .map(need=>({seconds:phaseTime,need,demand:need*speed}));
+ return {name,index,skill:D.skills[index],seconds:peakTime,phases,rate};
+});
+const total=peaks.flatMap(a=>a.phases).reduce((n,a)=>n+a.demand*a.seconds,0);
+const festivalOpen=s=>clientOpen(s)&&s.company.clients?.level===3;
+const newLive=(best=0)=>({index:0,left:peakTime,id:0,share:25,mine:0,blitz:0,best,loyal:true,reward:0});
+const newFestival=()=>({round:1,bids:[null,null,null],reward:0,best:0,live:newLive()});
+function lot(round,index){
+ const [score,points,price]=rivals[(round-1)%rivals.length][index];
+ const {name,skill}=peaks[index];
+ return {index,name,skill,score,points,price,rival:power(score,points,price)};
+}
+function offerBid(f,a,index,price){
+ const {id,line,name,version,score}=a,skill=a.points[index];
+ const strength=power(score,skill,price),rival=lot(f.round,index).rival;
+ const win=strength>rival;
+ return {ok:true,reason:'',index,id,line,name,version,skill,score,price,power:strength,rival,win,fee:win?fees[price]:0};
+}
+function bid(s,index,id,price){
+ const c=s.company,f=c?.festival||newFestival();
+ const a=c?.archive.find(a=>a.id===id&&a.active&&!a.sold&&!a.contract);
+ const reason=!festivalOpen(s)||!int(index,2)||!int(price,2)?'Тендер недоступен':
+   f.bids[index]?'Лот уже разыгран':!a?'Выбери работающий ИИ':
+   f.bids.some(b=>b?.line===a.line)?'Этот ИИ уже участвовал':
+   f.bids.some(b=>b?.price===price)?'Пакет уже использован':'';
+ return reason?{ok:false,reason}:offerBid(f,a,index,price);
+}
+function phaseIndex(left){
+ return left>2*phaseTime?0:left>phaseTime?1:2;
+}
+function liveBlock(s,f,tf){
+ return !festivalOpen(s)||f.best<2?'Выиграй тендер':s.room<3?'Переезжай в дата-центр':
+   f.live.index===3?'Фестиваль завершён':s.company.project?'Заверши проект или отмени его':!tf?'Включи ПК':'';
+}
+function festival(s,tf){
+ const c=s.company,f=c?.festival||newFestival(),{round,bids,best,reward,live}=f;
+ const shift=phaseIndex(live.left),products=c?.archive.filter(a=>a.active&&!a.sold&&!a.contract)||[];
+ const reason=liveBlock(s,f,tf);
+ const won=live.index===3&&live.mine>total/2,tied=live.index===3&&live.mine===total/2;
+ return {available:festivalOpen(s),products,round,best,won:best>=2,finished:bids.every(Boolean),
+   lots:peaks.map((_,i)=>lot(round,i)),prices:packages,fees,advance,bids,wins:bids.filter(a=>a?.win).length,reward,
+   live:{...live,won,tied,champion:live.best>.5,winner:live.index!==3?'':won?'player':tied?'tie':'blitz',
+     available:!reason,reason,shift,product:products.find(a=>a.id===live.id)||null,running:!!live.id,
+     done:live.index===3,total,shares,prize,continuity,phaseLeft:live.left-(2-shift)*phaseTime,
+     peaks:peaks.map((p,i)=>({...p,...p.phases[i===live.index?shift:0],seconds:peakTime}))}};
+}
+function audience(c,tf){
+ const live=c.festival?.live;
+ if(!tf||!live?.id||c.project)return null;
+ const a=c.archive.find(a=>a.id===live.id&&a.active);
+ if(!a)return null;
+ const {index,left,share}=live,event=peaks[index],shift=phaseIndex(left);
+ const {need,demand}=event.phases[shift],reserve=tf*share/100;
+ const skill=a.points[index];
+ const quality=Math.min(1,(a.score+2*skill)/16)*Math.min(1,skill/3);
+ const ratio=quality*Math.min(1,reserve/need),mine=demand*ratio;
+ return {tf:reserve,mine,blitz:demand-mine,quality,ratio,need,demand,income:mine*event.rate,
+   phaseLeft:left-(2-shift)*phaseTime};
+}
+function peak(s,tf,id,share){
+ const c=s.company,f=c?.festival||newFestival();
+ const reason=liveBlock(s,f,tf)||(!shares.includes(share)?'Выбери долю':
+   !c.archive.some(a=>a.id===id&&a.active&&!a.sold&&!a.contract)?'Выбери работающий ИИ':'');
+ if(reason)return {ok:false,reason};
+ const live={...f.live,id,share};
+ const z=stats({company:{...c,festival:{...f,live}}},tf);
+ return {ok:true,reason,...z.festival};
+}
+// Frame accumulation can put a tied result a fraction of a viewer above
+// halfway. Persist a canonical tie so a later real win still gets its prize.
+const recordShare=n=>Math.abs(n-.5)<1e-10 ? .5 : limit(n,1);
+function finishFestival(v){
+ const share=recordShare(v.mine/total);
+ if(share===.5)v.mine=total/2;
+ v.blitz=total-v.mine;
+ const first=share>.5&&v.best<=.5;
+ v.best=Math.max(v.best,share);
+ return first?prize+(v.loyal?continuity:0):0;
+}
+function advancePeak(s,q,dt){
+ const v=s.company.festival.live;
+ v.mine+=q.mine*dt;v.blitz+=q.blitz*dt;
+ if(!q.loyal)v.loyal=false;
+ v.left-=dt;
+ if(dt===q.phaseLeft)v.left=Math.round(v.left);
+ if(v.left>0)return;
+ v.id=0;
+ v.index++;
+ v.left=v.index===3?0:peakTime;
+ if(v.index<3)return;
+ v.reward=finishFestival(v);
+ s.cash+=v.reward;
+}
+function festivalAct(s,key,arg,tf){
+ if(!festivalOpen(s))return 'Тендер недоступен';
+ const c=s.company,f=c.festival||newFestival();
+ if(key==='aiBidLot'){
+   const b=bid(s,arg?.index,arg?.id,arg?.price);
+   if(!b.ok)return b.reason;
+   f.bids[b.index]=b;
+   if(f.bids.every(Boolean)){
+     const wins=f.bids.filter(a=>a.win).length;
+     if(wins>=2&&f.best<2){
+       f.reward=advance+f.bids.reduce((sum,a)=>sum+a.fee,0);
+       s.cash+=f.reward;
+       c.tech=6;
+     }
+     f.best=Math.max(f.best,wins);
+   }
+ }else if(key==='aiTenderReset'){
+   f.round=f.round%1e9+1;
+   f.bids=[null,null,null];f.reward=0;
+ }else if(key==='aiPeak'){
+   const {id,share}=arg||{};
+   const q=peak(s,tf,id,share);
+   if(!q.ok)return q.reason;
+   Object.assign(f.live,{id,share});
+ }else{
+   if(f.best<2||s.room<3)return 'Выиграй тендер';
+   f.live=newLive(f.live.best);
+ }
+ c.festival=f;
+ return '';
+}
+function restoreFestival(s,c,raw){
+ if(!raw||!festivalOpen({...s,company:c}))return;
+ const f=newFestival();
+ if(int(raw.round)&&raw.round)f.round=raw.round;
+ for(let i=0;i<3;i++){
+   const b=raw.bids?.[i],a=b&&c.archive.find(a=>a.id===b.id&&!a.contract&&!a.sold);
+   if(!a||!int(b.price,2)||f.bids.some(t=>t?.line===a.line||t?.price===b.price))continue;
+   f.bids[i]=offerBid(f,a,i,b.price);
+ }
+ const wins=f.bids.every(Boolean)?f.bids.filter(a=>a.win).length:0;
+ f.best=Math.max(wins,int(raw.best,3)?raw.best:0);
+ if(f.best>=2){
+   c.tech=6;
+   if(wins>=2&&raw.reward)f.reward=advance+f.bids.reduce((n,a)=>n+a.fee,0);
+   const v=raw.live;
+   if(s.room>=3&&int(v?.index,3)){
+     const l=f.live;
+     l.index=v.index;
+     l.left=l.index===3?0:limit(v.left,peakTime)||peakTime;
+     if(shares.includes(v.share))l.share=v.share;
+     if(l.index<3&&!c.project&&c.archive.some(a=>a.id===v.id&&a.active))l.id=v.id;
+     l.mine=limit(v.mine,total);l.blitz=limit(v.blitz,total-l.mine);
+     l.loyal=v.loyal===true;
+     l.best=recordShare(v.best);
+     if(l.index===3){
+       finishFestival(l);
+       if(v.reward&&l.mine>total/2)l.reward=prize+(l.loyal?continuity:0);
+     }
+   }
+ }
+ c.festival=f;
+}
 // Only accepted requests pay. Reserve a fraction for the current build,
 // then split the rest across products in proportion to their TF demand.
 function stats(s,tf,offline=false){
@@ -518,7 +688,8 @@ function stats(s,tf,offline=false){
  let income=0,serving=0;
  // Backlogs may only drain on spare capacity. Otherwise replaying a large
  // step as many frames can create new queues as another stream drains.
- const budget=tf-trainingTF;
+ const festival=offline?null:audience(c,tf);
+ const budget=tf-trainingTF-(festival?.tf||0);
  const ratio=requested?Math.min(1,budget/requested):0;
  const catchup=queued?limit((budget-requested)/queued,1):0;
  for(const [i,q] of streams.entries()){
@@ -540,7 +711,14 @@ function stats(s,tf,offline=false){
    income+=q.income;
    if(!paused&&q.served>q.demand+1e-7&&q.queue>0)boundary=Math.min(boundary,q.queue/(q.served-q.demand));
  }
- return {tf,income,serving,trainingTF,eta,streams,boundary};
+ if(festival){
+   festival.companyIncome=income;
+   festival.loyal=c.festival.live.loyal&&streams.some(q=>q.client?.served>0);
+   serving+=festival.tf;
+   income+=festival.income;
+   boundary=Math.min(boundary,festival.phaseLeft);
+ }
+ return {tf,income,serving,trainingTF,eta,streams,boundary,festival};
 }
 // Compare only steady-state service. Freeze market, age and audience,
 // release all training capacity, and exclude backlogs across the park.
@@ -562,6 +740,7 @@ const concurrent=(z,pcs)=>z.trainingTF>0&&z.serving>0&&pcs>=2;
 function tick(s,z,dt,offline=false){
  const c=s.company,p=c.project;
  if(!offline&&c.clients)serveClients(s,z,dt);
+ if(!offline&&z.festival)advancePeak(s,z.festival,dt);
  if(!offline&&p?.stage!=='event'){
    c.clock+=dt;
    c.refresh=Math.max(0,c.refresh-dt);
@@ -736,6 +915,8 @@ function act(s,key,arg,z){
  const c=s.company,p=c.project,tf=z.company.tf;
  const offer=c.board.find(b=>b.id===arg),product=c.archive.find(a=>a.id===arg&&!a.contract);
  switch(key){
+   case 'aiBidLot':case 'aiTenderReset':case 'aiPeak':case 'aiFestivalReset':
+     return festivalAct(s,key,arg,tf);
    case 'aiClient':{
      const {book,reason}=assignment(s,arg?.index,arg?.tier,arg?.id);
      if(reason)return reason;
@@ -749,6 +930,7 @@ function act(s,key,arg,z){
      c.refresh=20;
      break;
    case 'aiNew':case 'aiSign':case 'aiPlanOrder':case 'aiUpdate':
+     if(c.festival?.live.id)return 'Дождись конца эфира';
      if(p)return 'Заверши текущий проект';
      if((key==='aiSign'||key==='aiPlanOrder')&&!offer)return 'Заказ недоступен';
      if(key==='aiPlanOrder'&&!(s.legacy&&s.gen>=0)&&c.archive.filter(a=>!a.contract).length<2)return 'Заказ недоступен';
@@ -771,6 +953,7 @@ function act(s,key,arg,z){
      p.helper=arg||null;
      break;
    case 'aiClose':
+     if(c.festival?.live.id===arg&&arg)return 'ИИ ведёт эфир';
      if(p?.helper===arg)return 'Сначала освободи помощника';
      if(!product?.active)return 'Сервис уже закрыт';
      if(c.clients)c.clients.slots=c.clients.slots.map(t=>t?.line===product.line?null:t);
@@ -898,6 +1081,7 @@ function restore(s,raw){
  if(!s.legacy&&s.room>=1){
    reconcileDemo(c,raw.demo);
    restoreClients(s,c,raw.clients);
+   restoreFestival(s,c,raw.festival);
    if(c.project&&!c.project.contract&&int(raw.project?.venue,2)){
      c.project.venue=raw.project.venue;
      if(c.project.venue===2&&raw.project.broadcast===true&&s.room>=2&&c.demo.best===3)c.project.broadcast=true;
@@ -905,7 +1089,7 @@ function restore(s,raw){
  }
  return c;
 }
-const api={...D,rates,clients,clientPlan,clientStyle,create,restore,demoBlock,request,feedback,reviews,helper,helpers,profession,team,compare,forecast,audiencePlans,connected,plan,preview,quote,orderPlan,market,event,stats,tick,act};
+const api={...D,rates,clients,clientPlan,clientStyle,festival,bid,peak,create,restore,demoBlock,request,feedback,reviews,helper,helpers,profession,team,compare,forecast,audiencePlans,connected,plan,preview,quote,orderPlan,market,event,stats,tick,act};
 if(typeof window!=='undefined')window.Tycoon=api;
 if(typeof module!=='undefined')module.exports=api;
 })();

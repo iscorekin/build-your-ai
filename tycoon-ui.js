@@ -427,11 +427,11 @@ function home(s,ui,z){
    'aiReport',p.id,'ai-product','Отчёт · '+p.name+' '+version(p));
   return '<div class="ai-line">'+card+button(label,'aiUpdate',p.id,'ai-direct',label+' «'+p.name+'»')+'</div>';
  }).join('');
- const drain=!c.project&&clearing(z.company.streams);
+ const drain=!c.project&&!z.company.festival&&clearing(z.company.streams);
  // Compare the displayed tenths, leaving actual earnings untouched.
  const rounded=z.company.streams.reduce((n,q)=>n+Number(q.income.toFixed(1)),0);
  const approximate=items.length>1&&fmt(rounded)!==fmt(z.company.income);
- const sum=title('Мои ИИ')+'<div class="ai-total">'+note(drain?'Временный доход':'Доход от ответов')+'<strong>'+(approximate?'≈':'')+earnings(z.company)+'</strong></div>';
+ const sum=title('Мои ИИ')+'<div class="ai-total">'+note(z.company.festival?'С фестивалем':drain?'Временный доход':'Доход от ответов')+'<strong>'+(approximate&&!z.company.festival?'≈':'')+earnings(z.company)+'</strong></div>';
  const portfolio=sum+(products||note('Здесь появятся твои работающие ИИ.'))+button('История версий','aiTab',3,'ai-link');
  const head=items[0],first=s.rigs[0];
  const upgraded=!c.project&&first.parts.gpu==='gpu4'&&first.on&&s.rigs.length===1&&(drain||own(c).length===1);
@@ -448,6 +448,7 @@ function open(s,ui,tab){
  ui.tab=tab??(s.company.project?0:1);
  if(tab===6)DemoDay.open(s,ui);
  if(tab===7)ClientJobs.open(s,ui);
+ if(tab===8)FestivalUI.open(s,ui);
  ui.aiReport=ui.aiReleased=ui.aiStop=ui.aiBid=ui.aiSwitch=ui.aiRequestSwitch=null;
  ui.aiPrevious=ui.aiDetails=ui.aiManual=ui.aiConcept=ui.aiCancel=ui.aiTeam=false;
  if(!ui.tab&&s.company.project)window.TycoonProject?.open?.(s,ui);
@@ -455,6 +456,7 @@ function open(s,ui,tab){
 function action(s,ui,key,arg,z){
  const p=s.company.project;
  let reset=true;
+ if(FestivalUI.handles(key))return FestivalUI.action(s,ui,key,arg,z);
  if(['aiClients','aiAccount','aiTerritory','aiCandidates','aiCandidate','aiClient','aiFinal','aiClientNew'].includes(key))
    return ClientJobs.action(s,ui,key,arg,z);
  if(['aiDemo','aiShow','aiRetry','aiVenue','aiDemoNew','aiDemoUpdate'].includes(key)){
@@ -535,12 +537,15 @@ function render(s,ui,z){
  const nearEvent=p?.stage==='event'&&Number(s.cash.toFixed(1))>s.cash&&
    T.event(s,z.company.tf).options.some(o=>!o.available&&o.price-s.cash<1);
  const balance=nearPrice||nearEvent?'$'+fmt(Math.floor(s.cash*100)/100,2):money(s.cash);
- const body=ui.tab===7&&ClientJobs.available(s)?ClientJobs.render(s,ui,z):
+ const body=ui.tab===8&&FestivalUI.available(s)?FestivalUI.render(s,ui,z):
+  ui.tab===7&&ClientJobs.available(s)?ClientJobs.render(s,ui,z):
   ui.tab===6&&s.room>=1&&!s.legacy?DemoDay.render(s,ui,z):
   ui.tab===4&&canDeal(s)?deal(s,ui,z):ui.tab===5&&s.room===1&&own(c).some(a=>a.sold)?welcome(s):
   focus?report(s,ui,z,focus):ui.tab===2&&jobs?mail(s,z):ui.tab===3?archive(s,ui,z):
   p&&ui.tab===0?TycoonProject.render(s,ui,z):home(s,ui,z);
  const nav=first?'':(!atHome?button('Мои ИИ','aiTab',1,'ai-nav'):'')+
+   (ui.tab===8?button('Клиенты','aiClients','','ai-nav'):'')+
+   (atHome&&FestivalUI.available(s)&&(p||s.orders.length||!z.tf)?button('Фестиваль','aiContest','','ai-nav'):'')+
    (atHome&&jobs?button(ClientJobs.available(s)?'Разовые заказы':'Заказы клиентов','aiTab',2,'ai-nav'):'')+
    (atHome&&ClientJobs.available(s)&&(p||s.orders.length||!z.tf)?button('Большие клиенты','aiClients','','ai-nav'):'');
  if(!s.legacy&&window.SiliconDesktop){

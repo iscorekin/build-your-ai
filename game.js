@@ -332,6 +332,7 @@ function agenda(z){
    else if(p?.stage==='event')text='Событие · выбрать решение';
    else if(p?.stage==='ready')text='Проверить ответ ИИ';
    else if(p)text=c.tech<0?'Создать первый ИИ':'Настроить проект';
+   else if(FestivalUI.available(s)){text=FestivalUI.agenda(s);action='aiContest'}
    else if(ClientJobs.available(s)){text=ClientJobs.agenda(s);action='clients'}
    else if(s.room===1&&!s.legacy){text='Демо-день · '+R.demoDay(s).count+'/3';action='demoDay'}
    else if(c.tech===2&&!s.room&&s.cash>=R.rooms[1].price){text='Открыть лофт';action='movePanel'}
@@ -481,7 +482,8 @@ function action(key,arg,t){
  if(key==='sellMove'&&(ui.panel!=='company'||ui.tab!==4||ui.aiBid!==arg))return;
  if(key==='demoDay'&&s.room>=1&&!s.legacy){play('tap');open('company',6);return}
  if(key==='clients'&&ClientJobs.available(s)){play('tap');open('company',7);return}
- if(key==='clientKit'&&ClientJobs.available(s)&&['pc40','frame','rack400'].includes(arg)){
+ if(key==='aiContest'&&ui.panel!=='company'&&FestivalUI.available(s)){play('tap');open('company',8);return}
+ if(key==='clientKit'&&ClientJobs.available(s)&&['pc40','frame','rack400','rack1600'].includes(arg)){
    play('tap');ui.clientKit=arg;open('shop',2);return;
  }
  if(key.startsWith('ai')){
@@ -497,9 +499,10 @@ function action(key,arg,t){
        contract:!!project.contract,seconds:Math.round(clock),release:s.company.archive.length
      });
    }
-   const prize=key==='aiShow'&&s.cash>before;
+   const bid=key==='aiBidLot'&&s.company.festival?.bids[ui.aiLot];
+   const prize=(key==='aiShow'||bid)&&s.cash>before;
    const cue=key==='aiRelease'?TycoonUI.releaseCue(s,s.company.archive[0]):
-     prize?'ship':key==='aiStart'?'train':key==='aiFix'?'repair':'tap';
+     prize?'ship':bid?bid.win?'correct':'wrong':key==='aiStart'||key==='aiPeak'?'train':key==='aiFix'?'repair':'tap';
    if(key==='aiRelease'||prize){
      if(cue==='ship')burst(innerWidth*.5,innerHeight*.45,true);
      if(s.cash>before)floater('+'+money(s.cash-before),innerWidth*.5,innerHeight*.42,true);
@@ -881,7 +884,16 @@ function loop(){
  const running=s.deals.filter(d=>!d.failed&&d.left);
  const stage=s.company.project?.stage,tech=s.company.tech;
  const level=s.company.clients?.level||0;
+ const live=s.company.festival?.live,playing=live?.id;
  const shutdown=R.tick(s,dt);
+ if(playing&&!live.id){
+   const f=Tycoon.festival(s,0).live;
+   save();play(f.done?f.won?'ship':'wrong':'correct');
+   if(f.done&&f.won)burst(innerWidth*.5,innerHeight*.42,true);
+   if(f.reward)floater('+'+money(f.reward),innerWidth*.5,innerHeight*.45,true);
+   if(ui.panel!=='company'||ui.tab!==8)toast(f.done?'Фестиваль · итоги':'Фестиваль · следующий выход');
+   paint();
+ }
  if(s.company.clients?.level>level){
    const d=Tycoon.clients(s,0),prize=d.tiers[level].prize;
    save();play('ship');prevCash=s.cash;
