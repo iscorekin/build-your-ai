@@ -328,7 +328,7 @@ function agenda(z){
    else if(c.tech===2&&!s.room&&s.cash>=R.rooms[1].price){text='Открыть лофт';action='movePanel'}
    else if(!s.legacy&&!s.room&&c.tech>=2){text='Лофт за ИИ и $3 500';action='loftDeal'}
    else if(s.rigs.length>1&&c.tech<2)text='Начать разработку на двух ПК';
-   else if(z.tf<4&&c.archive.length===1)text='Ускорить ПК';
+   else if(SiliconGuide.starterVector(s,z))text='Ускорить ПК';
    else if(c.archive.length===1)text='Обновить свой ИИ';
    else if(s.rigs.length===1&&z.company.streams.length>=2)text='Собрать второй ПК';
    else text='Мои ИИ';
@@ -375,8 +375,9 @@ function paint(force=false){
  else if(s.deals.some(d=>d.failed||!d.left))status='Почта · есть результат';
  else if(s.deals.length)status='Заказы · до срока '+time(Math.min(...s.deals.map(d=>d.due)));
  else if(z.company?.streams.length&&['hall','desk'].includes(ui.area)){
-   const total=k=>z.company.streams.reduce((sum,q)=>sum+q[k],0);
-   status='Ответы '+fmt(Math.min(total('demand'),total('served')),0)+'/'+fmt(total('demand'),0)+' в сек · очередь '+fmt(total('queue'),0);
+   const a=SiliconGuide.traffic(z.company.streams);
+   status=a.backlog>.05?fmt(a.served)+' отв/с · '+fmt(a.fresh)+' новых + '+fmt(a.backlog)+' из очереди':
+    'Ответы '+fmt(a.fresh,0)+'/'+fmt(a.demand,0)+' в сек · очередь '+fmt(a.queue,0);
  }
  else if(s.training)status='G'+(s.gen+1)+'<div class="bar"><i style="width:'+100*s.progress+'%"></i></div>'+time(z.eta);
  else if(s.progress>=1)status='Модель готова к экзамену';
@@ -510,7 +511,7 @@ function action(key,arg,t){
    action('checkout');return;
  }
  if(key==='vector'){
-   if(!R.reason(s,'buy','gpu4'))R.act(s,'select',0);
+   if(!SiliconGuide.starterVector(s,R.stats(s))){paint();return}
    action('buy','gpu4');return;
  }
  if(!s.legacy&&['computer','terminal'].includes(key))key='company';
@@ -575,7 +576,7 @@ function action(key,arg,t){
    ui.held=null;
    const total=Object.keys(r.parts).length;
    const step=R.parts[arg];
-   if(arg==='gpu4'&&!s.legacy&&s.company.archive.length===1)ui.upgraded=r;
+   if(arg==='gpu4'&&!s.legacy&&s.rigs.length===1&&s.company.archive.length)ui.upgraded=r;
    if(t)burst(t.x,t.y);
    if(step.tf&&step.tf>1){
      play('upgrade');floater(fmt(R.spec(r).tf||step.tf)+' TF',innerWidth/2,innerHeight*.5);
@@ -680,6 +681,18 @@ function startDrag(t,x,y,pointer){
  rebuild();
  view.moveHand(x,y,false);
 }
+// Only the first two cards can land on the open motherboard. Use the
+// projected slot scale, so the hit area follows camera framing and resize.
+function starterDrop(t,dest,x,y){
+ if(dest?.id!=='slot'||ui.area!=='desk'||s.legacy||s.room||s.rigs.length!==1||!s.company)return;
+ const r=s.rigs[0];
+ if(!(t.arg==='gpu1'&&!r.started&&!s.company.archive.length||
+      t.arg==='gpu4'&&r.parts.gpu==='gpu1'&&s.company.archive.length))return;
+ const unit=dest.width/dest.w;
+ const dx=(x-dest.x)/unit,dy=(y-dest.y)/unit-dx*.08;
+ if(Math.abs(dx)>1.14||dy< -1.62||dy>.53)return dy>.53&&dy<1.1&&Math.abs(dx)<1.1?'low':'outside';
+ return 'board';
+}
 function dragTo(x,y){
  const dest=view.targets.find(v=>['fit','installBlade','wire','mat'].includes(v.action));
  const d=drag;
@@ -687,7 +700,8 @@ function dragTo(x,y){
  d.px=x;d.py=y;d.dest=dest;
  const lift=Math.min(21,innerHeight*.041);
  const overTable=y>=innerHeight*.68&&Math.hypot(d.x-x,d.y-y)>innerHeight*.108;
- d.near=d.moved&&dest&&(dest.id==='mat'?overTable:
+ d.board=starterDrop(d.t,dest,x,y);
+ d.near=d.moved&&dest&&(d.board?d.board==='board':dest.id==='mat'?overTable:
    Math.abs(x-dest.x)<Math.max(dest.width*.62+11,28)&&Math.abs(y-dest.y-lift*.5)<Math.max(dest.height*.64+12,29));
  const snap=d.near&&dest.id!=='mat';
  view.moveHand(snap?dest.x:x,snap?dest.y:y-lift,snap);
@@ -695,7 +709,7 @@ function dragTo(x,y){
 }
 function drop(x,y){
  dragTo(x,y);
- const {near,dest,t,moved}=drag;
+ const {near,dest,t,moved,board}=drag;
  stopDrag(false);
  if(near){
    if(dest.id==='mat'){
@@ -704,7 +718,8 @@ function drop(x,y){
    }else action(dest.action,dest.arg,dest);
  }else{
    rebuild();
-   if(!moved)toast(t.action==='remove'||t.action==='pull'?'Вытяни на стол':'Перетащи к разъёму');
+   if(board)toast(board==='low'&&t.arg==='gpu1'?'Чуть выше, к жёлтому разъёму':'Тяни карту в открытый ПК');
+   else if(!moved)toast(t.action==='remove'||t.action==='pull'?'Вытяни на стол':'Перетащи к разъёму');
  }
 }
 function rotation(){

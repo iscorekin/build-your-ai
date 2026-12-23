@@ -59,6 +59,8 @@ function recommend(s){
  const cable=R.missingCable(s,r);
  if(cable)return s.orders.some(o=>o.id===cable)?'':cable;
  if(g<0&&!s.training)return '';
+ if(g<2&&s.company&&!s.legacy&&s.rigs.length===1&&p.gpu==='gpu1')
+   return starterVector(s,R.stats(s))?'gpu4':'';
  if(g<2)return R.parts[p.gpu]?.tf<4?'gpu4':'';
  const path=['psu550','cooler2','ram16','gpu12','ram32','gpu40','ram64','gpu110'];
  if(!s.room||(s.room===1&&g<3)){
@@ -101,6 +103,39 @@ function boostParts(s,r){
  const spec=R.spec({...r,parts:{...r.parts,ram,gpu:gpu.id}});
  if(spec.warning)return [];
  return [needsRam&&ram,r.parts.gpu!==gpu.id&&gpu.id].filter(Boolean);
+}
+// Use the same buying decision at the bench, in the garage and on the
+// monitor. Ignore transient queue catch-up when comparing recurring sales.
+function starterVector(s,z){
+ const c=s.company,gpu=R.parts.gpu4,r=s.rigs[0];
+ if(!c||s.legacy||s.room||s.rigs.length!==1||c.tech<0||c.project||s.orders.length||s.cart.length||
+    !r.on||r.parts.gpu!=='gpu1'||s.temp>30||!z.company.tf||!z.company.streams.length||
+    s.bag.some(id=>R.parts[id].tf>=gpu.tf)||R.reason(s,'buy',gpu.id))return;
+ const rig={...r,parts:{...r.parts,gpu:gpu.id}};
+ if(R.spec(rig).warning)return;
+ const steady={...s,company:{...c,archive:c.archive.map(a=>a.queue?{...a,queue:0}:a)}};
+ const old=R.stats(steady).company,next=R.stats({...steady,rigs:[rig]});
+ if(next.loads[r.line]>s.lines[r.line]||next.watts>next.cooling||next.company.tf<=old.tf)return;
+ const after=next.company;
+ if(after.income>old.income+.01)return {old,after};
+ // At low demand the card may still remove a long wait for an update.
+ const active=c.archive.find(a=>a.active);
+ if(!active||!window.Tycoon)return;
+ const sample={...active,stage:'draft',version:active.version+1,helper:null};
+ const duration=tf=>window.Tycoon.preview(s,sample,tf).eta;
+ const before=duration(old.tf),faster=duration(after.tf);
+ if(before>=20&&faster<before/2)return {old,after,before,faster};
+}
+// Work out the split per service. A paused helper can queue new requests
+// while a different service is catching up on its backlog.
+function traffic(streams){
+ const a={served:0,fresh:0,demand:0,queue:0,income:0};
+ for(const q of streams){
+   const fresh=Math.min(q.served,q.demand);
+   a.served+=q.served;a.fresh+=fresh;a.demand+=q.demand;a.queue+=q.queue;
+   if(q.served)a.income+=q.income*fresh/q.served;
+ }
+ return {...a,backlog:a.served-a.fresh};
 }
 function guide(s,ui,z){
  const r=s.rigs[s.selected],p=r.parts,n=s.gen+1,m=R.models[n],a=ui.area;
@@ -151,7 +186,7 @@ function guide(s,ui,z){
    if(id&&s.company&&!s.legacy){
      if(ui.shelfPages>1&&ui.shelf!==Math.floor(s.tray.indexOf(id)/W.shelfSize))
        return assembly('Нажми «Детали» · найди '+verbs[missing],id);
-     if(!s.company.archive.length&&id==='gpu1')return assembly('Перетащи видеокарту, чтобы запустить ИИ',id);
+     if(!s.company.archive.length&&id==='gpu1')return assembly('Перетащи видеокарту в ПК',id);
    }
    if(id)return assembly('Перетащи '+verbs[missing],id);
    if(pending(s,slot))return assembly('Забери '+verbs[missing],'delivery');
@@ -223,7 +258,7 @@ function guide(s,ui,z){
      const own=s.company.archive.filter(x=>!x.contract);
      const text=!own.some(x=>x.active)?'На монитор · выпусти ИИ для дохода':
        s.company.tech>=2&&!s.room?'На монитор · сделка за лофт':
-       r.parts.gpu==='gpu1'&&s.cash>=R.parts.gpu4.price?'На монитор · купи Вектор 4':
+       starterVector(s,z)?'На монитор · купи Вектор 4':
        own.length===1?'На монитор · обнови ИИ до 1.1':
        own.filter(x=>x.active).length===1?'На монитор · запусти второй сервис':
        s.rigs.length===1?'На монитор · собери второй ПК':'На монитор · начни разработку';
@@ -252,5 +287,5 @@ function guide(s,ui,z){
  }
  return goal('Поколение '+n,s.progress?'Продолжи обучение':'Обучи ИИ G'+n,'terminal',s.progress,1,Math.floor(s.progress*100)+'%');
 }
-window.SiliconGuide={guide,boostParts,parcels,fmt,money,time,rigName,recommend};
+window.SiliconGuide={guide,starterVector,traffic,boostParts,parcels,fmt,money,time,rigName,recommend};
 })();

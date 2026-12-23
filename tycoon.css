@@ -282,3 +282,10 @@
  #panel.company .ai-link.ai-upgrade{padding:.22em;font-size:.88em}
  .ai-pair:has(.ai-goal) .ai-control{gap:4px;padding:6px 8px}
 }
+.ai-vector .ai-note+.ai-note{margin-top:calc(-.4 * var(--gap))}
+.ai-sales .ai-note b{color:#006d53}
+@media(max-height:355px),(max-width:655px){
+ .ai-launch .ai-control:has(.ai-vector){padding:6px 9px;gap:4px}
+ .ai-launch .ai-vector{gap:5px}
+}
+.ai-sales strong small{display:block;font-size:.58em;font-weight:600;letter-spacing:normal;color:#945314}

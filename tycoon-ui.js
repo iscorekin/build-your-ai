@@ -90,28 +90,36 @@ const rate=p=>T.rates[p.audience];
 const earnings=q=>money(q.income)+'/с';
 const name=p=>esc(p.name)+' '+version(p);
 const chip=(p,text)=>'<div class="ai-mascot">'+face(p.icon)+'<div>'+title(text)+note(term(p))+'</div></div>';
-function sales(p,q){
- const flow=q.demand-q.served;
+function clearing(streams){
+ const a=SiliconGuide.traffic(streams);
+ if(a.backlog<=.05)return;
+ return {flow:fmt(a.served)+' отв/с · '+fmt(a.fresh)+' новых + '+fmt(a.backlog)+' из очереди',
+   rest:'В очереди '+fmt(a.queue,0)+' · затем ≈'+money(a.income)+'/с'};
+}
+function sales(p,q,multiple){
+ const flow=q.demand-q.served,drain=clearing([q]);
+ const caughtUp=!q.assisting&&q.demand>0&&!q.queue&&Math.abs(flow)<.05;
  const message=q.assisting?'Помогает в разработке. Запросы ждут.':
-  'ПК отвечает на '+fmt(Math.min(q.served,q.demand))+' из '+fmt(q.demand)+' запросов/с'+(flow>.05?'. Остальные ждут.':'');
- return '<div class="ai-sales"><strong>'+earnings(q)+'</strong>'+note(esc(T.audiences[p.audience])+' платят $'+fmt(rate(p),3)+' за каждый ответ.')+'</div>'+
+  drain?drain.flow:caughtUp?'Отвечаем всем · '+fmt(q.served)+' отв/с':'ПК отвечает на '+fmt(Math.min(q.served,q.demand))+' из '+fmt(q.demand)+' запросов/с'+(flow>.05?'. Остальные ждут.':'');
+ return '<div class="ai-sales"><strong>'+earnings(q)+(drain?'<small>временно</small>':'')+'</strong>'+note((multiple?'<b>Этот ИИ</b> · ':'')+esc(T.audiences[p.audience])+' платят $'+fmt(rate(p),3)+' за каждый ответ.')+'</div>'+
   '<div class="ai-flow">'+note(message)+
   '<div class="ai-bar"><i style="width:'+Math.min(100,100*q.served/(q.demand||1))+'%"></i></div>'+
-  note('В очереди '+fmt(q.queue,0)+(flow<-.05?' · −'+fmt(-flow)+'/с':flow>.05&&q.queue<3000?' · +'+fmt(flow)+'/с':''),flow<-.05?'ai-good':q.queue?'ai-warn':'')+'</div>';
+  note(drain?drain.rest:caughtUp?'Для роста нужны новые пользователи.':'В очереди '+fmt(q.queue,0)+(flow>.05&&q.queue<3000?' · +'+fmt(flow)+'/с':''),drain?'ai-good':q.queue?'ai-warn':'')+'</div>';
 }
 function upgrade(s,z){
- const gpu=Rules.parts.gpu4,first=s.rigs[0];
- if(s.orders.some(o=>o.id===gpu.id))return primary('Забрать «Вектор 4»','delivery');
- if(s.bag.includes(gpu.id)&&first.parts.gpu==='gpu1')return primary('Установить «Вектор 4»','desk');
- if(!first.on||first.parts.gpu!=='gpu1'||s.company.tech<0)return '';
- const rig={...first,parts:{...first.parts,gpu:gpu.id}};
- if(Rules.spec(rig).error)return '';
- const next=Rules.stats({...s,rigs:[rig,...s.rigs.slice(1)]}).company;
- const count=list=>fmt(list.reduce((sum,k)=>sum+Math.min(k.served,k.demand),0));
- const before=count(z.company.streams),after=count(next.streams);
- if(before===after&&next.tf<=z.company.tf)return '';
- const gain=before===after?'+'+fmt(next.tf-z.company.tf)+' TF':before+' → '+after+' отв/с';
- return '<div class="ai-next">'+note('Видеокарта Вектор 4 · <b>'+gain+'</b>. Забери у ворот и замени карту в ПК.')+
+ if(s.legacy||s.room||s.rigs.length!==1||s.rigs[0].parts.gpu!=='gpu1')return '';
+ const gpu=Rules.parts.gpu4;
+ if(s.orders.length)return primary('Забрать заказ у ворот','delivery');
+ if(s.bag.includes(gpu.id))return primary('Установить «Вектор 4»','desk');
+ const plan=SiliconGuide.starterVector(s,z);
+ if(!plan)return '';
+ const {old,after,before,faster}=plan;
+ const count=a=>fmt(a.streams.reduce((n,k)=>n+k.served,0));
+ const gain=before?'Обновление · '+time(before)+' → '+time(faster):count(old)+' → '+count(after)+' отв/с';
+ const sales=before?'Доход при текущем спросе не изменится.':
+   (old.streams.length>1?'Все ИИ при текущем спросе':'При текущем спросе')+' · <b>'+earnings(old)+' → '+earnings(after)+'</b>';
+ return '<div class="ai-next ai-vector">'+note('Видеокарта Вектор 4 · <b>'+gain+'</b>')+
+   note(sales)+note('Забери у ворот и замени карту в ПК.')+
    primary('Ускорить ПК за '+money(gpu.price),'vector')+'</div>';
 }
 // Price just one working machine. Compare paid replies at today's demand,
@@ -205,7 +213,7 @@ function goal(s,z,p,home=false){
  if(home&&s.orders.length)return primary('Забрать заказ у ворот','delivery')+button(update,'aiUpdate',p.id);
  const unfinished=s.rigs.findIndex(r=>r.type==='pc'&&!r.on&&(!r.started||Rules.spec(r).error));
  if(home&&unfinished>=0)return primary('Открыть ПК №'+(unfinished+1),'select',unfinished)+button(update,'aiUpdate',p.id);
- const single=!unlocked(c),power=single&&upgrade(s,z);
+ const single=!unlocked(c),power=upgrade(s,z);
  if(power)return power+actions(button(update,'aiUpdate',p.id),button('Новый ИИ','aiNew'));
  if(single&&(!home||s.rigs.length<2)){
   const request=home&&T.request(s,p);
@@ -260,7 +268,7 @@ function report(s,ui,z,p){
     note('Разовая выплата +'+money(p.payout),'ai-good'):note(p.contract.limit&&!p.due?'Срок истёк':'Нужно '+p.contract.min+'/10','ai-warn'))+
    note('ИИ остался у клиента. Постоянного дохода нет.')+primary('Мои ИИ','aiTab',1);
  }else if(p.sold)right=title('Продан фонду «Из гаража»')+note('Все версии переданы инвестору. Этот ИИ больше не приносит тебе доход.')+primary('История версий','aiTab',3);
- else if(q)right=sales(p,q)+goal(s,z,p);
+ else if(q)right=sales(p,q,z.company.streams.length>1)+goal(s,z,p);
  else right=title('В архиве')+note('Эта версия больше не отвечает пользователям.')+
   (latest&&!c.project?primary('Выпустить обновление','aiUpdate',p.id):primary('Мои ИИ','aiTab',1));
  return '<div class="ai-launch">'+split(left,right)+'</div>';
@@ -299,12 +307,14 @@ function home(s,ui,z){
   return button(face(p.icon)+'<span><b>'+name(p)+'</b><small>'+esc(T.audiences[p.audience])+' · '+esc(T.topics[p.topic])+'</small></span>'+
     '<strong>'+ (q.assisting?'В команде':earnings(q))+'<small>Отчёт ›</small></strong>','aiReport',p.id,'ai-product');
  }).join('');
- const sum=title('Мои ИИ')+'<div class="ai-total">'+note('Доход от ответов')+'<strong>'+earnings(z.company)+'</strong></div>';
+ const drain=!c.project&&clearing(z.company.streams);
+ const sum=title('Мои ИИ')+'<div class="ai-total">'+note(drain?'Временный доход':'Доход от ответов')+'<strong>'+earnings(z.company)+'</strong></div>';
  const portfolio=sum+(products||note('Здесь появятся твои работающие ИИ.'))+button('История версий','aiTab',3,'ai-link');
- const head=items[0],q=head&&streams.get(head.id),first=s.rigs[0];
- const upgraded=!c.project&&first.parts.gpu==='gpu4'&&first.on&&items.length===1&&own(c).length===1;
- const status=upgraded?title('Вектор 4 работает!')+note(q.queue?'В очереди '+fmt(q.queue,0)+' · '+fmt(q.served)+' ответов/с':'Все запросы обработаны. Очереди нет.','ai-good'):
-   title(c.project?'Текущий проект':'Следующий шаг');
+ const head=items[0],first=s.rigs[0];
+ const upgraded=!c.project&&first.parts.gpu==='gpu4'&&first.on&&s.rigs.length===1&&(drain||own(c).length===1);
+ const status=title(upgraded?'Вектор 4 работает!':c.project?'Текущий проект':'Следующий шаг')+
+   (drain?note(drain.flow+'<br>'+drain.rest,'ai-good'):
+    upgraded&&!z.company.streams.some(q=>q.queue)?note('Все запросы обработаны. Очереди нет.','ai-good'):'');
  const controls=status+goal(s,z,head,true)+
    '<div class="ai-tools">'+button('Мои ПК','rig','','ai-link')+(c.tech>=0&&unlocked(c)&&items.length<2?button('Добавить ПК','addRig','','ai-link'):'')+
     (s.legacy?button('Старая кампания','legacy','','ai-link'):'')+'</div>';

@@ -104,6 +104,10 @@
  .wb:has(.wb-verdict) .ai-monitor,.wb:has(.wb-verdict) .ai-control{gap:4px;padding:7px 9px}
  .wb-update{gap:6px}
  .wb-verdict{font-size:.92em}
- .wb:has(.wb-verdict) .wb-delta{line-height:1.2}
+ .wb:has(.wb-verdict) .wb-delta{line-height:1.2;letter-spacing:-.025em}
+ .wb .ai-throughput{text-wrap:balance}
  .wb:has(.wb-verdict) .ai-feedback{font-size:.95em}
 }
+.wb-delta .ai-throughput strong{display:block;color:#80f4d8}
+.wb-first .wb-talk .ai-reply{transition:background-color .3s,color .3s}
+@media(prefers-reduced-motion:reduce){.wb-first .wb-talk .ai-reply{transition:none}}

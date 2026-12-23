@@ -19,11 +19,19 @@ function badge(s,p,edit=false){
  return '<div class="wb-owner">'+face(p.icon)+'<div><span>'+label+'</span><b>'+name+'</b></div>'+
    (edit?button('Изменить','aiConcept','','ai-link'):'')+'</div>';
 }
-function dialog(p,v,empty=false){
+// The reply is derived from remaining work, including on a restored save.
+const attempts=[
+ 'Допустим, у нас две пиццы. Можно я съем обе?',
+ 'Стоп. Сначала нарежу обе пиццы на одинаковые кусочки.',
+ 'По 12 кусочков в каждой! Осталось сравнить 9 и 8.'
+];
+function dialog(p,v,empty=false,learning=false){
+ const trial=learning?Math.min(attempts.length-1,Math.floor(attempts.length*(1-p.left/p.total))):-1;
+ const label=empty?'До обучения':learning?'Попытка '+(trial+1):p.stage==='ready'?'Ответ за '+latency(v.ms):'Пример · '+latency(v.ms);
+ const answer=empty?'Потому что больше.':learning?attempts[trial]:v.answer;
  return '<div class="ai-dialog wb-talk"><div class="ai-ask"><b>'+persona[p.audience]+'</b>'+esc(v.prompt)+'</div>'+
-  '<div aria-live="polite" class="ai-reply'+(empty?' wb-raw':'')+'"><b>'+
-   (empty?'До обучения':p.stage==='ready'?'Ответ за '+latency(v.ms):'Пример · '+latency(v.ms))+
-   '</b>'+esc(empty?'Потому что больше.':v.answer)+'</div></div>';
+  '<div aria-live="polite" class="ai-reply'+(empty||trial===0?' wb-raw':'')+'"><b>'+
+   label+'</b>'+esc(answer)+'</div></div>';
 }
 // Called only after aiNew, never while rendering an existing draft.
 function suggest(s){
@@ -112,10 +120,12 @@ function compare(s,p,old,v,tf){
  const q=T.compare(s,p,tf);
  let effect='';
  if(q&&tf){
-   const {before:a,after:b}=q;
-   effect=fmt(a.served)===fmt(b.served)?
-    'Занято на ПК · '+fmt(100*a.tf/tf,0)+'% → '+fmt(100*b.tf/tf,0)+'%':
-    'Ответов в секунду · '+fmt(a.served)+' → '+fmt(b.served);
+   const {before:a,after:b,demand}=q;
+   const all=Math.min(a.served,b.served)>=demand-1e-7;
+   const rate=n=>money(n.income)+'/с';
+   const flow=all?'Обе версии ответят всем · ПК '+fmt(100*a.tf/tf,0)+'% → '+fmt(100*b.tf/tf,0)+'%':
+    'Ответов/с · '+fmt(a.served)+' → '+fmt(b.served)+' из '+fmt(demand);
+   effect=flow+'<strong>Тот же спрос · '+rate(a)+' → '+rate(b)+'</strong>';
  }
  return '<div class="wb-delta"><div class="ai-latency">Время ответа · '+latency(current.ms)+' → '+latency(v.ms)+'</div>'+
    (effect?'<div class="ai-throughput">'+effect+'</div>':'')+'</div>';
@@ -142,10 +152,10 @@ function render(s,ui,z){
  const intro=p.contract?note(esc(p.contract.task)+' · '+esc(T.audiences[p.audience])):
    c.tech>=0?note(esc(T.types[p.type])+' для '+audienceGenitive[p.audience]+' · '+esc(T.topics[p.topic])):'';
  const speedWarning=editing&&!p.contract&&p.points[2]===4;
- const left=badge(s,p,editing&&!p.contract)+(old?'':intro)+dialog(p,v)+
+ const left=badge(s,p,editing&&!p.contract)+(old?'':intro)+dialog(p,v,false,c.tech<0&&p.stage==='training')+
    (editing&&old?compare(s,p,old,v,z.company.tf):editing&&v.insight?note(esc(v.insight),'ai-market'):'')+
    (speedWarning?note('На полной скорости спрос падает на треть.','wb-hint'):
-    feedback&&(editing||p.stage==='ready')?note(feedback.bonus?'Друзья тоже заплатят за ответы.':
+    feedback&&(editing||p.stage==='ready')?note(feedback.bonus?(editing&&old.active&&z.company.tf?'Новые клиенты в расчёт не входят.':'Друзья тоже заплатят за ответы.'):
      same(p,recipes[feedback.mode])&&v.defect?'Просьба выполнена частично.':esc(feedback.hint),'wb-hint'):'')+teammate(s,p,z);
  let right;
  if(ui.aiCancel&&c.tech>=0){
