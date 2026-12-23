@@ -235,7 +235,7 @@ const gearName=boost=>boost.ids.map(id=>id==='gpu8'?'Вектор 8':'ОЗУ '+R
 const dollars=n=>'$'+Math.ceil(n).toLocaleString('ru-RU');
 const canDeal=s=>!s.room&&!s.legacy&&s.company.tech>=2;
 const updateName=p=>'<span class="ai-update-name">Обновить <bdi>«'+esc(p.name)+'»</bdi></span>';
-function dealGoal(s,z,p,update,alternatives,boost){
+function dealGoal(s,z,p,update,alternatives,boost,actionable){
  const d=Rules.loftDeal(s),needNew=d.block==='second',needUpdate=d.block==='update';
  const invitation='Лофт за ИИ и '+dollars(d.cost);
  const cash='Ещё '+dollars(d.missing);
@@ -248,7 +248,7 @@ function dealGoal(s,z,p,update,alternatives,boost){
  const dealButton=button(invitation,'loftDeal');
  let controls;
  if(needNew)controls=primary('Выпустить второй ИИ','aiNew')+actions(dealButton,update);
- else if(needUpdate)controls=(update||note('Нажми «Обновить» рядом с нужным ИИ.'))+actions(dealButton,button('Новый ИИ','aiNew'));
+ else if(needUpdate)controls=(actionable?'':update||note('Нажми «Обновить» рядом с нужным ИИ.'))+actions(dealButton,button('Новый ИИ','aiNew'));
  else if(d.missing)controls=primary('Создать ещё ИИ','aiNew')+actions(dealButton,update);
  else controls=primary(invitation,'loftDeal')+alternatives;
  const gear=boost?button('ПК №'+(boost.index+1)+' · '+gearName(boost)+(boost.price?' за '+dollars(boost.price):' · Установить')+
@@ -283,15 +283,16 @@ function welcome(s){
  return '<div class="ai-deal">'+split(left,right)+'</div>';
 }
 const secondPCPrice=s=>Rules.pcRecipe(s).reduce((n,id)=>n+Rules.parts[id].price,0);
-function goal(s,z,p,home=false){
+function goal(s,z,p,home=false,actionable=false){
  const c=s.company;
- const update=p&&!home?button(updateName(p),'aiUpdate',p.id,'','Обновить «'+p.name+'»'):'';
+ const update=p&&!home&&!actionable?button(updateName(p),'aiUpdate',p.id,'','Обновить «'+p.name+'»'):'';
  const alternatives=actions(update,button('Новый ИИ','aiNew'));
 
  if(c.project){
   const job=c.project;
   const stage=job.stage==='training'?'Обучение · '+time(z.company.eta):job.stage==='ready'?'Проверить ответ':'Продолжить проект';
-  return note((job.contract?'Заказ клиента · ':'В разработке · ')+name(job))+primary(stage,'aiProject')+(p&&job.line!==p.line?update:'');
+  return note((job.contract?'Заказ клиента · ':'В разработке · ')+name(job))+
+    (actionable&&p.line===job.line?'':primary(stage,'aiProject'))+(p&&job.line!==p.line?update:'');
  }
  if(s.room&&!z.tf&&!Rules.reason(s,'connect'))return note('Чтобы ИИ снова отвечали, подключи ПК.')+primary('Подключить ПК','connect')+update;
  if(s.room===1&&!s.legacy&&z.tf&&!s.orders.length){
@@ -305,13 +306,14 @@ function goal(s,z,p,home=false){
  const single=!unlocked(c),power=upgrade(s,z);
  if(power)return power+alternatives;
  if(single&&(!home||s.rigs.length<2)){
+  if(actionable)return primary('Создать другой ИИ','aiNew');
   const request=home&&T.request(s,p);
   return (request?note('<b>'+esc(request.name)+'</b> '+esc(request.text)):'')+
    (home?note('Нажми «Обновить» рядом с нужным ИИ.'):primary(updateName(p),'aiUpdate',p.id))+button('Создать другой ИИ','aiNew','','ai-link');
  }
  if(s.room===0&&c.tech===2&&s.cash>=Rules.rooms[1].price)return primary('Переехать в лофт за '+money(Rules.rooms[1].price),'movePanel')+alternatives;
  const boost=boostPC(s,z);
- if(canDeal(s))return dealGoal(s,z,p,update,alternatives,boost);
+ if(canDeal(s))return dealGoal(s,z,p,update,alternatives,boost,actionable);
  if(boost){
   const gear=gearName(boost);
   const label=(boost.price?'Усилить ПК №':'Установить в ПК №')+(boost.index+1)+(boost.price?' за '+money(boost.price):'');
@@ -336,42 +338,56 @@ function goal(s,z,p,home=false){
  return (home?note(hint):'')+
   primary('Создать ещё ИИ','aiNew')+update;
 }
+const previous=(c,p)=>p.version&&c.archive.find(a=>!a.contract&&a.line===p.line&&a.version===p.version-1);
+function releaseCue(s,p,prior=previous(s.company,p),feedback=p.version&&T.feedback(s,p)){
+ if(p.contract)return p.payout?'ship':'wrong';
+ if(p.score<=6)return 'wrong';
+ return prior&&p.users<prior.users&&!feedback?.met?'tap':'ship';
+}
 function report(s,ui,z,p){
  const c=s.company,q=z.company.streams.find(k=>k.id===p.id);
  const latest=!p.contract&&p===own(c).find(x=>x.line===p.line);
  const record=p.version?Math.max(...own(c).filter(a=>a.line===p.line).map(a=>a.score)):0;
- const heading=p.contract?'Заказ · '+esc(p.contract.client):q?'Твой ИИ «'+esc(p.name)+'» '+(q.assisting?'в команде':q.served?'работает!':'на паузе'):name(p);
+ const firstLive=q&&!p.version;
+ const who='<bdi class="'+(firstLive?'ai-release-name':'ai-version-name')+'" title="'+esc(p.name)+'">'+
+  (firstLive?'«'+esc(p.name)+'»':esc(p.name))+'</bdi>';
+ const heading=p.contract?'Заказ · '+esc(p.contract.client):firstLive?
+   'Твой ИИ '+who+' '+(q.assisting?'в команде':q.served?'работает!':'на паузе'):who+' '+version(p);
  const request=!p.sold&&p.edition===32&&T.request(s,p),feedback=p.version&&T.feedback(s,p);
- const prior=p.version&&own(c).find(a=>a.line===p.line&&a.version===p.version-1);
- const impact=feedback?.bonus?'+'+feedback.bonus+' пользователей по рекомендации':
+ const prior=previous(c,p),cue=releaseCue(s,p,prior,feedback);
+ const impact=feedback?.bonus?'+'+feedback.bonus+' по рекомендации':
    prior&&p.users<prior.users?'Пользователи · '+prior.users+' → '+p.users:'';
- const names=T.readers[p.audience];
- const author=names[p.id%3]===request?.name?names[(p.id+1)%3]:names[p.id%3];
- const second=names[(p.id+1)%3]===feedback?.name?names[(p.id+2)%3]:names[(p.id+1)%3];
- const reaction=feedback?'<div class="ai-reaction" data-met="'+(feedback.met?'yes':'no')+'"><b>'+esc(feedback.name)+'</b> '+
-   esc(feedback.reaction)+(impact?'<strong>'+impact+'</strong>':'')+'</div>':
-   '<div><b>'+author+'</b> '+esc(p.reviews[0])+'</div>';
- const next=request?'<div class="ai-request"><b>'+esc(request.name)+'</b> '+esc(request.text)+'</div>':
-  '<div><b>'+second+'</b> '+esc(p.reviews[1])+'</div>';
- const reviews='<div class="ai-score"><strong>'+fmt(p.score)+'<small>/10</small></strong>'+
-  (record?'Рекорд '+record+'/10':'Отзывы')+'</div><div class="ai-reviews">'+reaction+next+'</div>';
+ const [first,second]=T.reviews(s,p);
+ const reaction='<div'+(feedback?' class="ai-reaction" data-met="'+(feedback.met?'yes':'no')+'"':'')+'><b>'+esc(first.name)+'</b> '+
+   esc(first.text)+(feedback&&impact?'<strong>'+impact+'</strong>':'')+'</div>';
+ const continuing=c.project?.line===p.line;
+ const actionable=request&&q&&latest&&(!continuing||c.project.stage==='draft');
+ const line='<b>'+esc(second.name)+'</b> <span class="ai-message">'+esc(second.text)+'</span>';
+ const reward=request?.reward?'<span class="ai-reward">Награда +'+request.reward+' чел.</span>':'';
+ const next=actionable?button(line+'<span class="ai-revise"><strong>'+(continuing?'Продолжить':'Обновить до 1.'+(p.version+1))+' →</strong>'+reward+'</span>',
+   'aiUpdate',p.id,'ai-request'):'<div>'+line+'</div>';
+ const score='<div class="ai-score"><strong>'+fmt(p.score)+'<small>/10</small></strong>'+
+  (record?'Рекорд '+record+'/10':'Отзывы')+'</div>';
+ const reviews='<div class="ai-reviews">'+reaction+next+'</div>';
  const bonus=!p.contract&&p.payout?note('+'+money(p.payout)+' за первый выпуск','ai-market'):'';
  const role=T.profession(p),changed=role&&prior&&role.index!==T.profession(prior).index;
  const benefit=role&&['Ищет ошибки · +1 балл до 10','Приводит пользователей · +40%','Ускоряет обучение · −35% работы'][role.index];
- const detail=role?version(p)+' · '+esc(T.audiences[p.audience]):term(p);
+ const status=q&&p.version?q.assisting?'В команде':q.served?'Работает':'На паузе':version(p);
+ const detail=role?(q?.served&&p.version&&p.helper?'':status+' · ')+esc(T.audiences[p.audience]):term(p);
  const award=role&&p.active?'<div class="ai-profession"><div><b>'+(changed?'Новая роль в твоей команде':'В твоей команде')+'</b>'+
     '<small>'+(c.count<2?'После двух выпусков':'Позови в проект')+'</small></div>'+roleSource(p,role)+note(benefit)+'</div>':'';
- const left=chip(p,heading,detail)+bonus+reviews+award+teammate(s,p,z);
+ const left='<div class="ai-result">'+chip(p,heading,detail)+score+'</div>'+bonus+reviews+award+teammate(s,p,z);
  let right;
  if(p.contract){
   right=title(p.payout?'Заказ принят':'Заказ не принят')+(p.payout?
     note('Разовая выплата +'+money(p.payout),'ai-good'):note(p.contract.limit&&!p.due?'Срок истёк':'Нужно '+p.contract.min+'/10','ai-warn'))+
    note('ИИ остался у клиента. Постоянного дохода нет.')+primary('Мои ИИ','aiTab',1);
  }else if(p.sold)right=title('Продан фонду «Из гаража»')+note('Все версии переданы инвестору. Этот ИИ больше не приносит тебе доход.')+primary('История версий','aiTab',3);
- else if(q)right=sales(p,q,z.company.streams.length>1)+goal(s,z,p);
+ else if(q)right=sales(p,q,z.company.streams.length>1)+goal(s,z,p,false,actionable);
  else right=title('В архиве')+note('Эта версия больше не отвечает пользователям.')+
   (latest&&!c.project?primary('Выпустить обновление','aiUpdate',p.id):primary('Мои ИИ','aiTab',1));
- return '<div class="ai-launch">'+split(left,right)+'</div>';
+ const tone=cue==='wrong'?' ai-poor':cue==='tap'?' ai-calm':ui.aiReleased===p.id?' ai-released':'';
+ return '<div class="ai-launch'+tone+'">'+split(left,right)+'</div>';
 }
 function mail(s,z){
  const c=s.company;
@@ -431,7 +447,7 @@ function home(s,ui,z){
 function open(s,ui,tab){
  ui.tab=tab??(s.company.project?0:1);
  if(tab===6)DemoDay.open(s,ui);
- ui.aiReport=ui.aiStop=ui.aiBid=ui.aiSwitch=null;
+ ui.aiReport=ui.aiReleased=ui.aiStop=ui.aiBid=ui.aiSwitch=ui.aiRequestSwitch=null;
  ui.aiPrevious=ui.aiDetails=ui.aiManual=ui.aiConcept=ui.aiCancel=ui.aiTeam=false;
  if(!ui.tab&&s.company.project)window.TycoonProject?.open?.(s,ui);
 }
@@ -451,8 +467,8 @@ function action(s,ui,key,arg,z){
   case 'aiProject':open(s,ui);break;
   case 'aiTeam':ui.aiTeam=true;break;
   case 'aiConcept':ui.aiConcept=true;break;
-  case 'aiReport':ui.aiReport=arg;break;
-  case 'aiKeep':ui.aiCancel=false;ui.aiSwitch=null;return;
+  case 'aiReport':ui.aiReleased=null;ui.aiReport=arg;break;
+  case 'aiKeep':ui.aiCancel=false;ui.aiSwitch=ui.aiRequestSwitch=null;return;
   case 'aiConfirm':ui.aiCancel=true;return;
   case 'aiStop':ui.aiStop=arg;return;
   case 'aiReroll':return Rules.act(s,key,arg);
@@ -473,11 +489,15 @@ function action(s,ui,key,arg,z){
   case 'aiName':case 'aiIcon':case 'aiType':case 'aiTopic':case 'aiAudience':
    return Rules.act(s,'aiEdit',{[key.slice(2).toLowerCase()]:arg});
   default:{
+   // Only the review shortcut opens the previous reply. Leave the draft untouched.
+   const compare=key==='aiSwitch'?ui.aiRequestSwitch===arg:key==='aiUpdate'&&ui.aiReport===arg&&
+     !!T.request(s,s.company.archive.find(a=>a.id===arg&&a.active&&a.edition===32));
    if(key==='aiUpdate'&&p){
     const target=s.company.archive.find(a=>a.id===arg&&a.active&&!a.contract);
     if(!target)return;
     open(s,ui);
-    if(target.line!==p.line){ui.aiCancel=true;ui.aiSwitch=target.id}
+    if(target.line!==p.line){ui.aiCancel=true;ui.aiSwitch=target.id;if(compare)ui.aiRequestSwitch=arg}
+    else if(compare&&p.stage==='draft')ui.aiPrevious=true;
     break;
    }
    if(key==='aiSwitch'){
@@ -491,7 +511,8 @@ function action(s,ui,key,arg,z){
    if(err)return err;
    if(['aiNew','aiSign','aiUpdate','aiCancel','aiRelease','aiStart','aiFix','aiEvent','aiHelper'].includes(key)){
     open(s,ui);
-    if(key==='aiRelease')ui.aiReport=s.company.archive[0].id;
+    if(key==='aiRelease')ui.aiReleased=ui.aiReport=s.company.archive[0].id;
+    if(key==='aiUpdate'&&compare)ui.aiPrevious=true;
     if(key==='aiNew'){TycoonProject.suggest(s);ui.aiConcept=true}
    }else reset=false;
   }
@@ -517,5 +538,5 @@ function render(s,ui,z){
   (first?'<span class="ai-spacer"></span>':'<small>'+balance+'</small>'+button(icon('shop'),'shop','','ai-store','Магазин'))+
   button(icon('close'),'close','','close',s.room?'В зал':'В гараж')+'</header><article>'+body+'</article>';
 }
-window.TycoonUI={render,boostPC,action,open,button,primary,note,actions,split,title,version,latency,term,face,product,trend,esc,choice,allocation,contract,power,roster,teammate,shares,shareButtons,powerNote,duration};
+window.TycoonUI={render,boostPC,action,open,releaseCue,button,primary,note,actions,split,title,version,latency,term,face,product,trend,esc,choice,allocation,contract,power,roster,teammate,shares,shareButtons,powerNote,duration};
 })();

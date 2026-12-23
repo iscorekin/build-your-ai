@@ -485,12 +485,14 @@ function action(key,arg,t){
      });
    }
    const prize=key==='aiShow'&&s.cash>before;
+   const cue=key==='aiRelease'?TycoonUI.releaseCue(s,s.company.archive[0]):
+     prize?'ship':key==='aiStart'?'train':key==='aiFix'?'repair':'tap';
    if(key==='aiRelease'||prize){
-     burst(innerWidth*.5,innerHeight*.45,true);
+     if(cue==='ship')burst(innerWidth*.5,innerHeight*.45,true);
      if(s.cash>before)floater('+'+money(s.cash-before),innerWidth*.5,innerHeight*.42,true);
      prevCash=s.cash;
    }
-   play(key==='aiRelease'||prize?'ship':key==='aiStart'?'train':key==='aiFix'?'repair':'tap');
+   play(cue);
    paint();
    return;
  }

@@ -6,7 +6,7 @@ const limit=(n,max=1e9)=>Number.isFinite(n)?Math.max(0,Math.min(n,max)):0;
 const clean=v=>typeof v==='string'?Array.from(v.replace(/[<>\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g,'').trim().replace(/\s+/g,' ')).slice(0,24).join(''):'';
 const validPoints=a=>Array.isArray(a)&&a.length===3&&a.every(n=>int(n,4))&&a[0]+a[1]+a[2]===6;
 const current=p=>!p.contract&&(!p.id||p.edition===32);
-const sampleOf=p=>Math.max(0,p.version-1)%3;
+const sampleOf=(p,offset=0)=>Math.max(0,p.version+offset-1)%3;
 function example(p){
  const i=p.type*3+p.topic;
  if(!current(p))return D.examples[i];
@@ -115,8 +115,6 @@ function evaluate(c,p,question=p){
    target[key]++;
  }
  const gap=p.points.map((v,i)=>target[i]-v),missing=gap.reduce((sum,n)=>sum+Math.max(0,n),0);
- const weak=gap.indexOf(Math.max(...gap));
- const strong=missing?gap.indexOf(Math.min(...gap)):p.points.indexOf(Math.max(...p.points));
  const defect=p.fixed||tested?'':p.duplicates?'Дубли в данных':p.points[1]<2?'Теряет детали запроса':'';
  const ms=[4200,2300,1200,580,250][p.points[2]];
  const bonus=p.choice==='rush'?-1:p.choice==='polish'?1:0;
@@ -124,12 +122,23 @@ function evaluate(c,p,question=p){
  // Match the benchmark to this brief. Two points can be the requested
  // level in one market and fall short in another.
  const full=current(p)?p.points[2]<2||score>=9&&!matches(p,3):score>=9||gap[key]<=0&&score>=8;
- const answer=score<=6?bad:current(p)&&matches(p,1)?D.contextAnswers[p.type*3+p.topic][sampleOf(question)]:full?good:short;
+ const reply=score<=6?0:current(p)&&matches(p,1)?3:full?2:1;
+ const answer=reply===0?bad:reply===3?D.contextAnswers[p.type*3+p.topic][sampleOf(question)]:full?good:short;
  const insight=D.audiences[p.audience]+' '+D.discoveries[target.indexOf(Math.max(...target))]+' · '+D.topics[p.topic];
+ if(current(p)||p.contract){
+   const task=p.type*3+p.topic,scene=D.scenes[task][p.contract?0:sampleOf(question)];
+   const client=p.contract&&D.clientNotes[task];
+   const text=client&&reply===1?client[0]:scene.reply[reply];
+   const last=!client?scene.end:p.contract.limit&&!p.due?client[3]:
+     score<p.contract.min?client[2]:reply===0?client[4]:client[1];
+   return {prompt,answer,ms,score,insight,defect,reviews:[text,last]};
+ }
+ // Pre-3.2 personal releases still use the original questions and reviews.
+ const weak=gap.indexOf(Math.max(...gap));
+ const strong=missing?gap.indexOf(Math.min(...gap)):p.points.indexOf(Math.max(...p.points));
  const praise=answer===bad&&strong!==2?'Ответа нет, зато мем отличный.':D.praise[strong];
  const reviews=[praise,defect?defect+'. Нужна проверка.':missing&&score<10?D.criticism[weak]:
    p.points[2]<2?'Ответ огонь, но чайник успел вскипеть.':'Беру. Где отменить подписку на конкурента?'];
- if(p.contract?.limit&&!p.due)reviews[1]='Дедлайн прошёл. Заказ уже у конкурента.';
  return {prompt,answer,ms,score,insight,defect,reviews};
 }
 const modes=[[3,2,1],[2,3,1],[2,1,3],[2,2,2]];
@@ -148,12 +157,13 @@ function request(s,p){
  const fresh=choices.find(x=>!tried(x.mode));
  if(!fresh&&!v.defect&&v.score>=7)return null;
  const mode=(fresh||choices[0]).mode;
- let text=D.wishes[mode][task];
+ const next=sampleOf(p,1);
+ let text=D.scenes[task][next].wishes[mode];
  if(!task&&!p.audience&&p.version===0){
    if(mode===3&&matches(p,0))text='До пары минута. Можно короче, но с решением?';
    if(mode===0&&matches(p,3))text='А как ты получил 9/12?';
  }
- if(v.defect)text=(p.duplicates?'Убери повторы. ':'Не теряй детали. ')+text;
+ if(v.defect)text=(p.duplicates?'Без дублей. ':'Будь точнее. ')+text;
  return {name:D.readers[p.audience][(p.line+p.version+1)%3],text,mode,reward:fresh?12:0};
 }
 function feedback(s,p){
@@ -165,15 +175,25 @@ function feedback(s,p){
  const v=evaluate(c,p),i=ask.mode,poor=v.score<=6;
  const met=matches(p,i)&&!v.defect&&!poor;
  const advice=['Покажи ход решения.','Сохрани детали вопроса.','Ответь быстрее.','Попробуй баланс.'];
- const thanks=['Теперь понятно, как ты это получил!','Теперь ты помнишь детали!','Как раз вовремя!','Коротко и понятно. Спасибо!'];
- const hint=met?thanks[i]:poor&&v.ms<evaluate(c,old).ms?'Стало быстрее, но смысл потерялся.':
+ const scene=D.scenes[p.type*3+p.topic][sampleOf(p)];
+ const revise=['Хочу разбор по шагам.','Хочу больше деталей.','Можно побыстрее?','А если покороче?'];
+ const reaction=poor||met?v.reviews[0]:scene.topic+' '+(v.defect?
+   p.duplicates?'Только зачем дважды?':'Но детали теряются.':revise[i]);
+ const hint=met?reaction:poor&&v.ms<evaluate(c,old).ms?'Стало быстрее, но смысл потерялся.':
    matches(p,i)&&v.defect?'Исправь дефект перед выпуском.':advice[i];
- const reaction=met?thanks[i]:poor?'Ответ не помог.':v.defect?'Всё ещё есть ошибка.':advice[i];
  return {...ask,met,hint,reaction,bonus:met?ask.reward:0};
+}
+// Line + version identifies the next reader without consulting later releases.
+// The same reader is the first speaker when this request is answered.
+function reviews(s,p){
+ const readers=D.readers[p.audience],n=p.line+p.version;
+ const text=p.id?p.reviews:reviewsFor(s,p,evaluate(s.company,p));
+ return [{name:readers[n%3],text:text[0]},
+   {name:p.contract?.client||readers[(n+1)%3],text:text[1]}];
 }
 function reviewsFor(s,a,result){
  if(!current(a))return result.reviews;
- return [feedback(s,a)?.reaction||result.reviews[0],request(s,a)?.text||'Именно то, что нужно. Оставь так!'];
+ return [feedback(s,a)?.reaction||result.reviews[0],request(s,a)?.text||result.reviews[1]];
 }
 // Only a new second project gets the short first iteration. An older save
 // can already be partway through the original full-sized job.
@@ -224,7 +244,8 @@ function preview(s,p,tf){
  const warning=!tf?'Включи ПК':b?.limit&&p.due<=eta?'Не успеем в срок':
    b&&result.score<b.min?'Не хватает баллов':'';
  const known=c.archive.find(a=>a.topic===p.topic&&a.type===p.type&&a.audience===p.audience);
- return {...result,insight:known?.insight||'',fixTime:seconds(cleanup(c,p),budget),eta,warning};
+ return {...result,reviews:p.id&&p.reviews?p.reviews.slice():result.reviews,
+   insight:known?.insight||'',fixTime:seconds(cleanup(c,p),budget),eta,warning};
 }
 function quote(s,b,tf){
  const q=preview(s,draft(s.company,b),tf);
@@ -602,7 +623,7 @@ function restore(s,raw){
  }
  return c;
 }
-const api={...D,rates,create,restore,demoBlock,request,feedback,helper,helpers,profession,team,compare,forecast,connected,plan,preview,quote,market,event,stats,tick,act};
+const api={...D,rates,create,restore,demoBlock,request,feedback,reviews,helper,helpers,profession,team,compare,forecast,connected,plan,preview,quote,market,event,stats,tick,act};
 if(typeof window!=='undefined')window.Tycoon=api;
 if(typeof module!=='undefined')module.exports=api;
 })();
